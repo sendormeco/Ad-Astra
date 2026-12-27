@@ -16,14 +16,21 @@ try {
     Set-Content -LiteralPath $stdin -Encoding Ascii -Value $password
     # Intentionally omit -UnsignedApk and run from outside the release folder.
     $arguments = '-NoLogo -NoProfile -File "{0}" -Keystore "{1}" -KeyAlias fixture' -f $script, $key
-    $sign = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -NoNewWindow -RedirectStandardInput $stdin -Wait -PassThru
+    $signLog = Join-Path $dir 'sign-log.txt'
+    $sign = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -NoNewWindow -RedirectStandardInput $stdin -RedirectStandardOutput $signLog -Wait -PassThru
     if ($sign.ExitCode -ne 0) { throw 'Signing failed.' }
+    $cert = Join-Path $dir 'fixture.cer'
+    & "$env:JAVA_HOME\bin\keytool.exe" -exportcert -alias fixture -keystore $key -storepass $password -file $cert
+    if ($LASTEXITCODE -ne 0) { throw 'Test certificate export failed.' }
+    $expectedHash = (Get-FileHash -LiteralPath $cert).Hash
+    if (-not (Select-String -LiteralPath $signLog -Pattern $expectedHash -SimpleMatch -Quiet)) { throw 'Signer certificate fingerprint mismatch.' }
+    Write-Host 'The APK certificate matches the temporary JKS certificate.'
     $signedHash = (Get-FileHash -LiteralPath $outputPath).Hash
     if ($signedHash -eq $originalHash) { throw 'Signed bytes expected.' }
     # The double-click launcher must refuse to overwrite a signed APK.
     $expectedError = Join-Path $dir 'overwrite.txt'
     $launch = Start-Process -FilePath $env:ComSpec -WorkingDirectory $dir -ArgumentList '/d /c SIGN.cmd <nul' -RedirectStandardError $expectedError -NoNewWindow -Wait -PassThru
-    if (-not (Select-String -LiteralPath $expectedError -SimpleMatch -Pattern "Ad_Astra_1.12_RuStore.apk" -Quiet)) { throw "Launcher did not reach overwrite guard." }
+    if (([IO.File]::ReadAllText($expectedError) -replace '\s','') -notlike '*Ad_Astra_1.12_RuStore.apk*') { throw "Launcher did not reach overwrite guard." }
     if ($launch.ExitCode -ne 1 -or $signedHash -ne (Get-FileHash -LiteralPath $outputPath).Hash) { throw 'Overwrite protection failed.' }
     if ($originalHash -ne (Get-FileHash -LiteralPath $inputPath).Hash) { throw 'Source APK was modified.' }
     Write-Host 'Windows signing and overwrite checks passed.'

@@ -81,10 +81,13 @@ function Read-ApkInfo([string]$Path) {
 function Read-CertificateSet([string]$Path) {
     $lines = & $java -jar $signer verify --verbose --print-certs $Path
     if ($LASTEXITCODE -ne 0) { throw "Не удалось проверить подпись $Path" }
+    # Build-Tools label signers by number or signature scheme / SDK range.
+    # Do not mix in the source stamp or the public key's digest.
     $fingerprints = foreach ($line in $lines) {
-        if ($line -match '^Signer #\d+ certificate SHA-256 digest:\s*([0-9A-Fa-f]{64})\s*$') {
-            $Matches[1].ToUpperInvariant()
-        }
+        if ($line -notmatch 'certificate SHA-256 digest:' -or $line -match 'Source[ -]?Stamp') { continue }
+        $entry = [regex]::Match($line, '^\s*(?i:(?:V[0-9.]+\s+)?Signer\b.*?\s+certificate SHA-256 digest:)\s*([0-9a-fA-F]{64})\s*$')
+        if (-not $entry.Success) { throw "Неизвестный формат отпечатка сертификата: $line" }
+        $entry.Groups[1].Value.ToUpperInvariant()
     }
     if (-not $fingerprints) { throw "Не удалось прочитать сертификат $Path" }
     return (($fingerprints | Sort-Object -Unique) -join ', ')
