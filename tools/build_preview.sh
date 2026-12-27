@@ -109,12 +109,21 @@ import sys
 import zipfile
 
 root = Path(sys.argv[1])
-with zipfile.ZipFile(root / 'preview.apk') as apk:
-    if apk.testzip() is not None:
-        raise SystemExit('APK CRC check failed')
-    for item in ('AndroidManifest.xml', 'assets/project.binary', 'lib/arm64-v8a/libgodot_android.so'):
-        if apk.getinfo(item).file_size == 0:
-            raise SystemExit('Empty APK entry: ' + item)
+for package in ('preview.apk', 'ready.apk'):
+    with zipfile.ZipFile(root / package) as apk:
+        if apk.testzip() is not None:
+            raise SystemExit('APK CRC check failed')
+        for item in ('AndroidManifest.xml', 'assets/project.binary', 'lib/arm64-v8a/libgodot_android.so',
+                     'assets/spaceship.gdc', 'assets/flight_course.gdc', 'assets/trail_view.gdc',
+                     'assets/flight_hud.gdc', 'assets/career.gdc', 'assets/flight_sky.gdc',
+                     'assets/main_menu.tscn.remap', 'assets/settings.tscn.remap', 'assets/space_race.tscn.remap',
+                     'assets/tutorial.tscn.remap', 'assets/ad_astra_icon.png.import'):
+            if apk.getinfo(item).file_size == 0:
+                raise SystemExit('Empty APK entry: ' + item)
+        if any('/photo_' in n or n.startswith('assets/tests/') for n in apk.namelist()):
+            raise SystemExit('Unexpected development assets')
+        if sum(n.endswith('.mp3str') for n in apk.namelist()) != 4:
+            raise SystemExit('Incomplete game soundtrack')
 web = root / 'web'
 for name, magic in [('index.wasm', b'\x00asm'), ('index.pck', b'GDPC')]:
     with (web / name).open('rb') as binary:
@@ -126,3 +135,15 @@ PY
 mkdir -p "$out/web"
 install -m 0644 "$temp/preview.apk" "$out/Ad_Astra_1.12.apk"
 cp -r "$temp/web/." "$out/web/"
+
+# The emulator can run the exact ARM64 package when native translation is enabled.
+# Use the same release profile compiled for x86_64 on images without translation.
+if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
+  cp "$temp/sign-check.apk" "$RUNNER_TEMP/android-arm64.apk"
+  sed -i -e 's|^architectures/arm64-v8a=true|architectures/arm64-v8a=false|' \
+         -e 's|^architectures/x86_64=false|architectures/x86_64=true|' "$project/export_presets.cfg"
+  godot --headless --path "$project" --export-release Android "$temp/x86.apk" > "$temp/x86.log" 2>&1 || { tail -30 "$temp/x86.log"; exit 1; }
+  "$sdk_tools/zipalign" -f -P 16 4 "$temp/x86.apk" "$temp/x86-aligned.apk"
+  "$sdk_tools/apksigner" sign --ks "$temp/debug.keystore" --ks-pass pass:android --key-pass pass:android \
+    --ks-key-alias androiddebugkey --out "$RUNNER_TEMP/android-x86.apk" "$temp/x86-aligned.apk"
+fi

@@ -2,7 +2,7 @@ name: Ad Astra preview
 on:
   push:
     branches: [feature/rocket-combo]
-    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/build_windows.ps1', 'tools/sign_android.ps1', 'tools/ANDROID.md', '.github/workflows/ad-astra-preview.yml']
+    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/check_android.sh', 'tools/build_windows.ps1', 'tools/sign_android.ps1', 'tools/ANDROID.md', '.github/workflows/ad-astra-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -62,6 +62,9 @@ jobs:
       - name: Smoke test WebGL in Chrome
         timeout-minutes: 2
         run: python3 tools/check_web.py
+      - name: Check release on Android 15 emulator
+        timeout-minutes: 8
+        run: bash tools/check_android.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
