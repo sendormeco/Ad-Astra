@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the standalone Apache-2.0 AOSP signer from a pinned, unmodified source tree.
+# Build the standalone Apache-2.0 AOSP signer from pinned sources using the standard JDK providers.
 set -euo pipefail
 export LC_ALL=C
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -18,11 +18,16 @@ done
 test "$(git rev-parse 'FETCH_HEAD^{commit}')" = "$rev"
 git checkout -q "$rev" -- src/main/java src/apksigner/java LICENSE
 mkdir classes
-find src/main/java src/apksigner/java -name '*.java' | sort > sources.txt
+# Omit native platform Conscrypt integration and external cloud KMS adapters.
+cli=src/apksigner/java/com/android/apksigner/ApkSignerTool.java
+sed -i '1i// Offline build: omit platform-only Conscrypt setup. Use standard JDK providers.' "$cli"
+sed -i '/\/\/ BEGIN-AOSP/,/\/\/ END-AOSP/d' "$cli"
+find src/main/java src/apksigner/java -name '*.java' ! -path '*/kms/aws/*' ! -path '*/kms/gcp/*' | sort > sources.txt
 javac -encoding UTF-8 --release 11 -d classes @sources.txt "$here/ReleaseCheck.java"
 (cd src/apksigner/java && find . -type f ! -name '*.java' -exec cp --parents {} "$tmp/classes/" \;)
 cp LICENSE "$out/LICENSE-apksig.txt"
 echo "Android Open Source Project - apksig, Apache License 2.0. Source: https://android.googlesource.com/platform/tools/apksig/+/$rev" > "$out/NOTICE.txt"
+echo 'Offline build: ApkSignerTool.java omits platform-only Conscrypt integration. Cloud KMS adapters are not included. ReleaseCheck is a separate Ad Astra utility.' >> "$out/NOTICE.txt"
 jar --create --date=2025-01-01T00:00:00Z --file="$out/apksigner.jar" --main-class=com.android.apksigner.ApkSignerTool -C classes . -C "$out" LICENSE-apksig.txt -C "$out" NOTICE.txt
 java -jar "$out/apksigner.jar" version
 hash="$(sha256sum "$out/apksigner.jar" | cut -d' ' -f1)"
