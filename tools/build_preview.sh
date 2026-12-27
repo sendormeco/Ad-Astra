@@ -136,8 +136,7 @@ mkdir -p "$out/web"
 install -m 0644 "$temp/preview.apk" "$out/Ad_Astra_1.12.apk"
 cp -r "$temp/web/." "$out/web/"
 
-# The emulator can run the exact ARM64 package when native translation is enabled.
-# Use the same release profile compiled for x86_64 on images without translation.
+# Also export the release for the native ABI of the CI emulator.
 if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
   cp "$temp/sign-check.apk" "$RUNNER_TEMP/android-arm64.apk"
   sed -i -e 's|^architectures/arm64-v8a=true|architectures/arm64-v8a=false|' \

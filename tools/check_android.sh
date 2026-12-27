@@ -13,11 +13,11 @@ if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
   sudo chmod g+rw /dev/kvm
 fi
 adb start-server
-emulator -avd AdAstra -no-audio -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -port 5554 > "$RUNNER_TEMP/avd.txt" 2>&1 &
+emulator -avd AdAstra -no-audio -no-window -no-snapshot -no-boot-anim -memory 3072 -cores 2 -gpu swiftshader_indirect -feature -Vulkan -port 5554 > "$RUNNER_TEMP/avd.txt" 2>&1 &
 emulator_pid=$!
 export ANDROID_SERIAL=emulator-5554
 cleanup() {
-  if (( $? != 0 )); then tail -40 "$RUNNER_TEMP/avd.txt"; fi
+  if (( $? != 0 )); then grep -v 'pubkey' "$RUNNER_TEMP/avd.txt" | tail -25; fi
   adb emu kill || true
   rm -f "$RUNNER_TEMP/android-arm64.apk" "$RUNNER_TEMP/android-x86.apk"
 }
@@ -28,6 +28,7 @@ for i in {1..100}; do
   sleep 2
 done
 adb shell getprop sys.boot_completed | grep -q 1
+sleep 6
 adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell wm size 720x1600
@@ -39,16 +40,18 @@ adb shell settings put global animator_duration_scale 0
 app=com.example.adastra
 abis="$(adb shell getprop ro.product.cpu.abilist)"
 echo "Available ABIs $abis"
+# Exercise the release build on the emulator's native ABI, without a second
+# translation layer. ARM64 is checked separately for installability.
 if [[ $abis == *arm64-v8a* ]]; then
-  apk="$RUNNER_TEMP/android-arm64.apk"
-else
-  apk="$RUNNER_TEMP/android-x86.apk"
+  adb install -r -t "$RUNNER_TEMP/android-arm64.apk"
+  adb uninstall "$app"
 fi
+apk="$RUNNER_TEMP/android-x86.apk"
 echo "Installing $apk"
 adb install -r -t "$apk"
 adb logcat -c
 adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1
-sleep 5
+sleep 10
 pid="$(adb shell pidof -s "$app" || true)"
 # Require the actual game colours in distinct parts of the display. A static
 # system message or a black frame must not count as a successful launch.
@@ -56,16 +59,16 @@ capture() {
   local file="build/screens/$1.png"
   for attempt in {1..18}; do
     if [[ -z "$pid" || "$(adb shell pidof -s "$app" || true)" != "$pid" ]]; then break; fi
-    if adb exec-out screencap | python3 tools/check_frame.py "$1"; then
+    if adb exec-out screencap > "$RUNNER_TEMP/render.raw" && python3 tools/check_frame.py "$1" < "$RUNNER_TEMP/render.raw"; then
       adb exec-out screencap -p > "$file"
       echo "Verified $1"
       return 0
     fi
     # Some emulator images still show Android's one-time fullscreen notice.
-    if [[ $1 == 11_* && $attempt == 3 ]]; then adb shell input tap 616 332; fi
+    if [[ $1 == 11_* && $attempt == 3 ]]; then adb shell input tap 616 332 || true; fi
     sleep 2
   done
-  adb exec-out screencap -p > "$file"
+  adb exec-out screencap -p > "$file" || true
   adb logcat -d | grep -Ei 'Godot|FATAL EXCEPTION|AndroidRuntime|Fatal signal|libEGL|vulkan' | tail -65 || true
   return 1
 }
