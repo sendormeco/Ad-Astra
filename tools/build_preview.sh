@@ -45,12 +45,19 @@ export/android/debug_keystore_user = "androiddebugkey"
 export/android/debug_keystore_pass = "android"
 SETTINGS
 
-godot --headless --path "$project" --import
+godot --headless --path "$project" --import 2>&1 | tee "$temp/import.log"
+if grep -F 'SCRIPT ERROR:' "$temp/import.log"; then exit 1; fi
 cp -R "$src/tests" "$project/tests"
-for test in flight_test flight_simulation career_test; do
-  timeout 90s godot --headless --path "$project" --fixed-fps 60 --script "res://tests/$test.gd" 2>&1 | tee "$temp/$test.log"
+for test in flight_test flight_simulation career_test navigation_test; do
+  XDG_DATA_HOME="$temp/$test" timeout 90s godot --headless --path "$project" --fixed-fps 60 --script "res://tests/$test.gd" 2>&1 | tee "$temp/$test.log"
   if grep -F 'SCRIPT ERROR:' "$temp/$test.log"; then exit 1; fi
 done
+mkdir -p "$out/screens"
+AD_ASTRA_SCREENSHOTS="$out/screens" LIBGL_ALWAYS_SOFTWARE=1 XDG_DATA_HOME="$temp/captures" \
+  timeout 120s xvfb-run -a -s '-screen 0 1280x1200x24' godot --audio-driver Dummy --path "$project" \
+  --resolution 486x1080 --fixed-fps 30 --script res://tests/screenshots.gd 2>&1 | tee "$temp/screens.log"
+test -s "$out/screens/09_Result.png"
+if grep -F 'SCRIPT ERROR:' "$temp/screens.log"; then exit 1; fi
 mv "$project/tests" "$temp/tests"
 godot --headless --path "$project" --export-debug Android "$temp/preview.apk"
 godot --headless --path "$project" --export-release Web "$temp/web/index.html"

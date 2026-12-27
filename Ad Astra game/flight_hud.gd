@@ -235,6 +235,15 @@ func _share() -> void:
 		if control is Button and control.position.y == 1847:
 			control.text = "Скопировано" if DisplayServer.clipboard_get() == text else "Копирование недоступно"
 
+func save_failed() -> void:
+	if not is_instance_valid(modal):
+		popup("Не удалось сохранить")
+		return
+	if not modal.has_node("SaveError"):
+		var error := label(modal,Rect2(34,253,896,105),"Ошибка записи. Повтори попытку",35,PAPER)
+		error.name = "SaveError"
+		_outline(error)
+
 func _go(target: String) -> void:
 	if _navigating:
 		return

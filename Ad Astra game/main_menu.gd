@@ -27,9 +27,11 @@ var ship_index := 0
 var task_page := 0
 var toast: Panel
 var last_day: String
+var _quit_on_back := true
 
 
 func _ready() -> void:
+	_quit_on_back = get_tree().quit_on_go_back
 	add_child(sky)
 	get_viewport().size_changed.connect(_resize)
 	var tree := get_tree()
@@ -60,6 +62,7 @@ func _resize() -> void:
 
 func _open(next: Page) -> void:
 	screen = next
+	get_tree().quit_on_go_back = _quit_on_back and screen == Page.HOME
 	ship_index = Career.selected
 	task_page = 0
 	if screen == Page.AWARDS:
@@ -98,6 +101,15 @@ func _refresh() -> void:
 			_missions(screen == Page.DAILY)
 		Page.RECORDS:
 			_records()
+
+
+func _exit_tree() -> void:
+	get_tree().quit_on_go_back = _quit_on_back
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and screen != Page.HOME:
+		_open(Page.HOME)
 
 
 func _input(event: InputEvent) -> void:

@@ -75,7 +75,7 @@ func _physics_process(dt: float) -> void:
 		return
 	altitude = maxi(0, floori((START_Y - rocket.position.y) / UNITS_PER_METER))
 	peak = maxi(peak, altitude)
-	score = floori(peak * 0.9) + pickups * 10 + rings * 50 + perfect * 12 + shattered * 100
+	_recalculate_score()
 	sky.set_altitude(float(altitude))
 	var next_zone := Career.zone_index(peak)
 	if next_zone > zone:
@@ -164,7 +164,12 @@ func burst(where: Vector2, tint: Color) -> void:
 	particles.finished.connect(particles.queue_free)
 	particles.restart()
 
+func _recalculate_score() -> void:
+	score = floori(peak * 0.9) + pickups * 10 + rings * 50 + perfect * 12 + shattered * 100
+
 func explode(where: Vector2) -> void:
+	# Persist before the animation, even if Android suspends the game mid-explosion.
+	_bank()
 	burst(where, Color("ffd361"))
 	_feedback(0.24,75)
 	enable_turns(false)
@@ -179,6 +184,7 @@ func explode(where: Vector2) -> void:
 func _bank() -> void:
 	if receipt.get("saved",false) or flight_id == 0:
 		return
+	_recalculate_score()
 	receipt = Career.finish_flight({"id": flight_id,"score":score,"altitude":peak,
 		"combo":rocket.best_combo,"stars":pickups,"perfect":perfect,"turbo":turbos,
 		"rings":rings,"hits":hits,"taps":rocket.click_count})
@@ -203,10 +209,12 @@ func set_paused(value: bool) -> void:
 	hud.pause_overlay(value)
 
 func navigate(target: String) -> void:
-	_bank()
-	if flight_id != 0 and not receipt.get("saved",false):
-		hud.popup("Не удалось сохранить")
-		return
+	# A restart just after launch is a cancelled attempt, not a completed mission.
+	if flight_id != 0 and (rocket.is_dead or peak >= 100 or rocket.click_count > 1):
+		_bank()
+		if not receipt.get("saved",false):
+			hud.save_failed()
+			return
 	get_tree().paused = false
 	paused = false
 	if target == "restart":

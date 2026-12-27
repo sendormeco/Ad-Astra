@@ -86,6 +86,7 @@ func _run() -> void:
 	await physics_frame
 	_check(rocket.fuel == fuel - 1 and rocket.velocity.y < 0 and rocket.combo == 1,
 		"First upward click should launch, consume one fuel and start a combo")
+	_check(game.perfect == 0 and not rocket.perfect, "Free precision reward for launch")
 	rocket.rotation = 0.0
 	_touch(sky)
 	await physics_frame
@@ -165,6 +166,7 @@ func _run() -> void:
 	_check(rocket.armor == 1 and rocket.invulnerable > 0 and not rocket.is_dead,"Armor failed")
 	rocket.fuel = 3
 	rocket.die()
+	_check(game.receipt.get("saved",false) and not game.finished, "Result should persist before animation")
 	_touch(sky)
 	await physics_frame
 	_check(rocket.fuel == 3 and rocket.combo == 0, "Input after death was applied")

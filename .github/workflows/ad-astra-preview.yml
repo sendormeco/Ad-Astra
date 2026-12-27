@@ -2,7 +2,7 @@ name: Ad Astra preview
 on:
   push:
     branches: [feature/rocket-combo]
-    paths: ['Ad Astra game/**']
+    paths: ['Ad Astra game/**', 'tools/build_preview.sh']
   workflow_dispatch:
 permissions:
   contents: read
@@ -50,5 +50,11 @@ jobs:
         with:
           name: Ad-Astra-1.1-Web
           path: build/web/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ad-Astra-1.1-Screenshots
+          path: build/screens/
           if-no-files-found: error
           retention-days: 14

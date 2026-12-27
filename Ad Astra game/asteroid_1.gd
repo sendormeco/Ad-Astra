@@ -6,6 +6,7 @@ var consumed := false
 @onready var origin := position.x
 
 func _ready() -> void:
+	$AudioStreamPlayer.bus = &"Sounds"
 	$Area2D.body_entered.connect(_hit)
 
 func _physics_process(dt: float) -> void:

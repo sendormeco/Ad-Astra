@@ -1,6 +1,6 @@
 [gd_scene load_steps=3 format=3 uid="uid://dt7gxundvrv2x"]
 
-[ext_resource type="Texture2D" uid="uid://cm6hdytvamrde" path="res://effect_star.png" id="1_ypd6g"]
+[ext_resource type="Texture2D" uid="uid://51xv2b3a5el5" path="res://effect_star.png" id="1_ypd6g"]
 
 [sub_resource type="ParticleProcessMaterial" id="ParticleProcessMaterial_kvmh1"]
 particle_flag_disable_z = true

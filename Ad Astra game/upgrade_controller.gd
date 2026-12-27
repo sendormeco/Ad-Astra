@@ -1,5 +1,7 @@
 extends Node2D
 
+const STARS_FILE := "user://stars.cfg"
+
 @export var fuel_upgrade_price: int = 1000
 @export var magnet_upgrade_price: int = 1500
 @export var engine_upgrade_price: int = 2000

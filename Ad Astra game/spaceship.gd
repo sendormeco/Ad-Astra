@@ -179,7 +179,8 @@ func _apply_thrust(angle: float) -> void:
 	click_count += 1
 	fuel -= 1
 	_last_hit = in_gate
-	perfect = absf(angle) <= CENTER_ANGLE
+	# The stationary launch starts a streak but precision rewards require a moving target.
+	perfect = click_count > 1 and absf(angle) <= CENTER_ANGLE
 	_pulse = 1.0
 	var impulse := acceleration
 	if in_gate:
