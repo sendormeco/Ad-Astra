@@ -155,6 +155,7 @@ func speed_limit() -> float:
 	return max_speed * (1.0 + SPEED_BONUS_STEP * steps + boost + (0.09 if precision_left > 0 else 0.0))
 
 func through_ring() -> void:
+	hide_sprites()
 	fuel = mini(max_fuel, fuel + 1)
 	ring_left = 1.35
 	velocity.y = minf(velocity.y, -speed_limit() * 0.92)
@@ -204,11 +205,12 @@ func _apply_thrust(angle: float) -> void:
 			impulse *= 1.5
 		$lil_thurst.play()
 	velocity += Vector2.UP.rotated(angle) * impulse * IMPULSE_SCALE
-	ship_sprite.visible = true
-	ship_sprite2.visible = true
-	ship_sprite3.visible = in_gate
-	ship_sprite4.visible = true
-	ship_sprite5.visible = true
+	var flash := turbo_left <= 0.0 and ring_left <= 0.0
+	ship_sprite.visible = flash
+	ship_sprite2.visible = flash
+	ship_sprite3.visible = flash and in_gate
+	ship_sprite4.visible = flash
+	ship_sprite5.visible = flash
 	sprite_timer.start()
 	thrust_applied.emit(combo)
 
@@ -233,6 +235,13 @@ func _draw() -> void:
 		var plasma := turbo_left > 0.0 or ring_left > 0.0
 		if plasma:
 			length *= 1.6
+			_draw_flame(35, length * 1.25, Color("49e6ff", 0.27))
+			for side in [-1, 1]:
+				var dx := 45.0 * float(side)
+				draw_set_transform(Vector2(dx, -48))
+				_draw_flame(8, length * 0.32, Color("5af4ff"))
+				_draw_flame(4, length * 0.2, Color.WHITE)
+			draw_set_transform(Vector2.ZERO)
 		_draw_flame(22, length, Color("2ed8f7") if plasma else Color("ff8429"))
 		_draw_flame(13, length * 0.7, Color("b0fbff") if plasma else Color("ffea7d"))
 		_draw_flame(7, length * 0.41, Color("fffdf5"))

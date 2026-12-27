@@ -132,7 +132,7 @@ func picked_up_star() -> void:
 func ring_passed() -> void:
 	rings += 1
 	rocket.through_ring()
-	hud.popup("Кольцо  +1 топливо")
+	hud.popup("Кольцо  +1 к топливу")
 	_feedback(0.1,20)
 
 func smash() -> void:

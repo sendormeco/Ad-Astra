@@ -219,7 +219,7 @@ func results() -> void:
 	var total := label(wallet,Rect2(0,0,704,105),"",43,INK)
 	if summary.get("saved",false):
 		var tally := create_tween()
-		tally.tween_method(func(val: float): total.text = "Всего  +%d звёзд" % roundi(val),0.0,float(earned),0.55)
+		tally.tween_method(func(val: float): total.text = "Звёзды  +%d" % roundi(val),0.0,float(earned),0.55)
 	else:
 		total.text = "Ошибка сохранения"
 	_action(1180,"Ещё раз",_go.bind("restart"),GOLD)

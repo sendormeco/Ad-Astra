@@ -2,7 +2,7 @@ name: Ad Astra preview
 on:
   push:
     branches: [feature/rocket-combo]
-    paths: ['Ad Astra game/**', 'tools/build_preview.sh']
+    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py']
   workflow_dispatch:
 permissions:
   contents: read
@@ -52,7 +52,11 @@ jobs:
           path: build/web/
           if-no-files-found: error
           retention-days: 14
+      - name: Smoke test WebGL in Chrome
+        timeout-minutes: 2
+        run: python3 tools/check_web.py
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: Ad-Astra-1.1-Screenshots
           path: build/screens/

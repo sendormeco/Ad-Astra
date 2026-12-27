@@ -230,7 +230,7 @@ func _hangar() -> void:
 	var model: Dictionary = Career.ships[ship_index]
 	_text(page, Rect2(50, 223, 864, 98), model.name, 66, INK)
 	_text(page, Rect2(62, 326, 840, 68), model.description, 38, INK)
-	_rocket(600, 1.08, 0.045)
+	_rocket(594, 1.00, 0.045)
 	_arrow(85, 530, -1, _rotate_ship)
 	_arrow(729, 530, 1, _rotate_ship)
 	_text(page, Rect2(286, 760, 392, 64), "%d / %d" % [ship_index + 1, Career.ships.size()], 38, MUTED)

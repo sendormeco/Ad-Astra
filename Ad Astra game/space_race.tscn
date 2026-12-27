@@ -1,4 +1,4 @@
-[gd_scene load_steps=13 format=3 uid="uid://da7tull2u71om"]
+[gd_scene load_steps=15 format=3 uid="uid://da7tull2u71om"]
 
 [ext_resource type="Script" path="res://space_race.gd" id="1_q5g6c"]
 [ext_resource type="PackedScene" uid="uid://bvwena3tiig3d" path="res://spaceship.tscn" id="3_ff6id"]
@@ -14,6 +14,16 @@
 
 [ext_resource type="Script" path="res://flight_course.gd" id="course"]
 
+[sub_resource type="Shader" id="Shader_horizon"]
+code = "shader_type canvas_item;
+void fragment() {
+	COLOR.a *= smoothstep(0.0, 0.28, UV.y);
+}
+"
+
+[sub_resource type="ShaderMaterial" id="Material_horizon"]
+shader = SubResource("Shader_horizon")
+
 [node name="Game" type="Node2D"]
 script = ExtResource("1_q5g6c")
 
@@ -24,6 +34,7 @@ bus = &"Music"
 parameters/looping = true
 
 [node name="TextureRect" type="TextureRect" parent="."]
+material = SubResource("Material_horizon")
 offset_left = -5635.0
 offset_top = 1398.0
 offset_right = 7069.0

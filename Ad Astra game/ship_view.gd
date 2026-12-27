@@ -3,6 +3,15 @@ extends Node2D
 const BODY := preload("res://spaceRockets_002.png")
 const INK := Color("24405a")
 const WHITE := Color("fffdfa")
+# Shift only the original red paint. Retain the highlights on the nose and the wing edges.
+const LIVERY := """shader_type canvas_item;
+uniform vec4 paint : source_color;
+void fragment() {
+	vec3 c = COLOR.rgb;
+	float mask = smoothstep(0.12, 0.28, c.r - max(c.b, c.g)) * (1.0 - smoothstep(0.28, 0.34, c.g));
+	COLOR.rgb = mix(c, paint.rgb * (c.r / 0.67), mask);
+}
+"""
 var model := 0
 var accent := Color("b23b37")
 var upgrades: Dictionary = {}
@@ -11,6 +20,14 @@ func configure(index: int, levels: Dictionary) -> void:
 	model = index
 	accent = Career.ships[index].color
 	upgrades = levels.duplicate()
+	if model == 0:
+		material = null
+	else:
+		var livery := ShaderMaterial.new()
+		livery.shader = Shader.new()
+		livery.shader.code = LIVERY
+		livery.set_shader_parameter("paint", accent)
+		material = livery
 	queue_redraw()
 
 func _plate(points: Array, color: Color) -> void:
