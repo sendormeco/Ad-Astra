@@ -1,0 +1,39 @@
+name: Ad Astra offline signing
+on:
+  push:
+    branches: [feature/rocket-combo]
+    paths: ['tools/offline/**', '.github/workflows/offline-signing.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/offline
+      - run: bash tools/offline/build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ad-Astra-1.12-OfflineSigner
+          path: portable/
+          if-no-files-found: error
+          retention-days: 14
+  test:
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/offline
+      - uses: actions/download-artifact@v4
+        with:
+          name: Ad-Astra-1.12-OfflineSigner
+          path: ${{ runner.temp }}/ad astra
+      - shell: powershell
+        run: ./tools/offline/test.ps1
