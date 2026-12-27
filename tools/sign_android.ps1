@@ -6,11 +6,20 @@ param(
     [string]$Keystore,
     [string]$KeyAlias,
     [string]$BuildTools,
-    [string]$UnsignedApk = (Join-Path $PSScriptRoot 'Ad_Astra_1.12_unsigned.apk')
+    [string]$UnsignedApk
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
-$destination = Join-Path $PSScriptRoot 'Ad_Astra_1.12_RuStore.apk'
+# Resolve paths after parameter binding, including in Windows PowerShell 5.1.
+if ([string]::IsNullOrWhiteSpace($PSCommandPath)) {
+    $scriptDir = (Get-Location).ProviderPath
+} else {
+    $scriptDir = [IO.Path]::GetDirectoryName($PSCommandPath)
+}
+if ([string]::IsNullOrWhiteSpace($UnsignedApk)) {
+    $UnsignedApk = Join-Path -Path $scriptDir -ChildPath 'Ad_Astra_1.12_unsigned.apk'
+}
+$destination = Join-Path $scriptDir 'Ad_Astra_1.12_RuStore.apk'
 if (Test-Path -LiteralPath $destination) {
     throw "Сначала переместите ранее созданный APK в другую папку. Файл уже существует — $destination"
 }
@@ -58,10 +67,11 @@ function Read-ApkInfo([string]$Path) {
     $info = & $aapt dump badging $Path
     if ($LASTEXITCODE -ne 0) { throw "Ошибка чтения AndroidManifest.xml в $Path" }
     $line = $info | Where-Object { $_ -match '^package:' } | Select-Object -First 1
-    if ($line -notmatch "^package:\s+name='([^']+)'.*\bversionCode='(\d+)'.*\bversionName='([^']*)'") {
+    $fields = [regex]::Match([string]$line, "^package:\s+name='([^']+)'.*\bversionCode='(\d+)'.*\bversionName='([^']*)'")
+    if (-not $fields.Success) {
         throw "Не удалось определить версию APK $Path"
     }
-    $app = [pscustomobject]@{ Package = $Matches[1]; Code = [long]$Matches[2]; Version = $Matches[3] }
+    $app = [pscustomobject]@{ Package = $fields.Groups[1].Value; Code = [long]$fields.Groups[2].Value; Version = $fields.Groups[3].Value }
     if ($app.Package -cne 'com.example.adastra') { throw "Неверный пакет $($app.Package). Нужен com.example.adastra." }
     if ($info -match '^application-debuggable\b') { throw "Обнаружена отладочная сборка $Path." }
     Write-Host "$($app.Package)  $($app.Version)  versionCode=$($app.Code)"
@@ -96,7 +106,7 @@ if (-not $Keystore) { $Keystore = Read-Host 'Полный путь к храни
 $keyFile = Resolve-LocalFile $Keystore
 if (-not $PSBoundParameters.ContainsKey('KeyAlias')) { $KeyAlias = Read-Host 'Имя ключа (alias) или Enter, если ключ один' }
 
-$temp = Join-Path $PSScriptRoot ('.sign-' + [guid]::NewGuid().ToString('N'))
+$temp = Join-Path $scriptDir ('.sign-' + [guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $temp | Out-Null
 try {
     $aligned = Join-Path $temp 'aligned.apk'

@@ -101,7 +101,7 @@ readelf -W -l "$temp/libgodot.so" | grep ' LOAD '
 "$sdk_tools/zipalign" -c -P 16 4 "$temp/sign-check.apk"
 mkdir -p "$out/rustore"
 install -m 0644 "$temp/ready.apk" "$out/rustore/Ad_Astra_1.12_unsigned.apk"
-cp tools/ANDROID.md tools/sign_android.ps1 "$src/ad_astra_icon.png" "$out/rustore/"
+cp tools/ANDROID.md tools/SIGN.cmd tools/sign_android.ps1 "$src/ad_astra_icon.png" "$out/rustore/"
 
 python3 - "$temp" <<'PY'
 from pathlib import Path
