@@ -13,8 +13,12 @@ func _simulate() -> void:
 	await process_frame
 	await physics_frame
 	var rocket = game.rocket
-	game.reset_upgrades()
-	game.rocket_load_upgrade_config()
+	var career = root.get_node("Career")
+	career.selected = 0
+	for key in career.levels:
+		career.levels[key] = 1
+	game.apply_loadout()
+	game.get_node("Course").rng.seed = 141
 	var prev_angle := 0.0
 	var last_tick := -1
 	var events: Array[int] = []
@@ -54,11 +58,11 @@ func _simulate() -> void:
 			push_error("Exceeded speed cap")
 			found_error = true
 			break
-		if rocket.fuel == 0 and tick - last_tick >= 15:
+		if events.size() == 10 and tick - last_tick >= 15:
 			break
 	print("Trajectory: ticks=", events, " combo=", rocket.best_combo, " fuel=", rocket.fuel,
 		" y=", rocket.position.y, " speed=", max_speed, " ticks_inside=", hit_windows)
-	if rocket.best_combo != 10 or rocket.fuel != 0 or max_speed < 8749.0 or rocket.position.y >= -60000.0:
+	if rocket.best_combo != 10 or rocket.fuel < 3 or game.turbos != 2 or max_speed < 11549.0 or rocket.position.y >= -60000.0:
 		found_error = true
 		push_error("Unexpected flight trajectory")
 	game.queue_free()

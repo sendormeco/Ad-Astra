@@ -49,7 +49,6 @@ func _run() -> void:
 		quit(1)
 		return
 	var game = scene.instantiate()
-	game.fade_duration = 0.01
 	root.add_child(game)
 	current_scene = game
 	await process_frame
@@ -58,25 +57,30 @@ func _run() -> void:
 	var sky := root.get_visible_rect().size * Vector2(0.5, 0.32)
 
 	# Change only the in-memory levels. Reapplying them must not stack bonuses.
-	game.stars_collected = 0
-	game.engine_upgrades = 3
-	game.fuel_upgrades = 10
-	game.rocket_load_upgrade_config()
+	var career = root.get_node("Career")
+	career.levels.engine = 3
+	career.levels.fuel = 10
+	career.levels.control = 2
+	career.selected = 0
+	game.apply_loadout()
 	var stats := [rocket.acceleration, rocket.extra_acceleration, rocket.fuel_regen_amount]
-	game.rocket_load_upgrade_config()
+	game.apply_loadout()
 	_check(stats == [rocket.acceleration, rocket.extra_acceleration, rocket.fuel_regen_amount],
 		"Applying the same upgrades twice changed rocket stats")
 
 	var fuel: int = rocket.fuel
-	var button: Button = game.get_node("fuel_upgrade_button")
+	var button: Button = game.hud.pause_button
 	var center := button.get_global_transform_with_canvas() * (button.size / 2.0)
-	_check(root.get_visible_rect().has_point(center), "Upgrade button is outside the viewport")
+	_check(root.get_visible_rect().has_point(center), "Pause button is outside the viewport")
 	_mouse(center)
-	await physics_frame
-	_touch(center)
+	await process_frame
+	_check(game.paused, "Pause tap did not pause")
+	_touch(sky)
+	await process_frame
+	game.set_paused(false)
 	await physics_frame
 	_check(rocket.fuel == fuel and rocket.velocity == Vector2.ZERO and rocket.combo == 0,
-		"Tapping an upgrade fired the engine")
+		"Tapping pause fired the engine")
 
 	_mouse(sky)
 	await physics_frame
@@ -135,6 +139,7 @@ func _run() -> void:
 	_check(not Input.is_action_pressed("left_move"), "Left action stuck after release")
 
 	# The window straddles the zero-degree boundary and applies equally on both sides.
+	rocket.precision_left = 0.0
 	rocket.fuel = 15
 	for expected in range(2, 9):
 		rocket.rotation = PI / 2.0
@@ -142,13 +147,22 @@ func _run() -> void:
 		rocket.rotation = deg_to_rad(-13.0 if expected % 2 == 0 else 13.0)
 		_touch(sky)
 		await physics_frame
-		_check(rocket.combo == expected and is_equal_approx(rocket.speed_limit(), 7000.0 * (1.0 + minf(expected - 1, 5) * 0.05)),
+		_check(rocket.combo == expected and is_equal_approx(rocket.speed_limit(), rocket.max_speed * (1.0 + minf(expected - 1, 5) * 0.05 + (0.4 if expected >= 5 else 0.0))),
 			"Unexpected speed limit at combo %d" % expected)
+	_check(rocket.fuel == 10,"Expected two fuel refunds by x8")
+	_check(rocket.turbo_left > 0 and game.turbos == 1, "x5 did not activate turbo")
+	rocket.take_hit()
+	_check(game.shattered == 1 and not rocket.is_dead,"Turbo did not smash asteroid")
 	rocket.rotation = deg_to_rad(-16.0)
 	_mouse(sky)
 	await physics_frame
 	_check(rocket.combo == 0 and rocket.best_combo == 8 and rocket.speed_limit() == rocket.max_speed,
 		"Miss did not restore base limit")
+	game.ring_passed()
+	_check(rocket.fuel == 10 and rocket.ring_left > 0 and game.rings == 1,"Missing ring boost")
+	rocket.armor = 2
+	rocket.take_hit()
+	_check(rocket.armor == 1 and rocket.invulnerable > 0 and not rocket.is_dead,"Armor failed")
 	rocket.fuel = 3
 	rocket.die()
 	_touch(sky)
@@ -157,8 +171,11 @@ func _run() -> void:
 
 	for frame in range(40):
 		await physics_frame
-	_check(game.restart_menu.visible and game.get_node("Camera2D/RestartMenu/BestCombo").text.ends_with("x8"),
+	_check(game.finished and game.hud.modal.visible and career.best_combo >= 8,
 		"Result panel should report the longest streak")
+	var balance: int = career.stars
+	game.rocked_died()
+	_check(balance == career.stars and game.receipt.saved,"Flight result was not banked exactly once")
 	Engine.time_scale = 1.0
 	game.queue_free()
 	await process_frame

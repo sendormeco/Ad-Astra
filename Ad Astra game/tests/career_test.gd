@@ -1,0 +1,112 @@
+extends SceneTree
+
+# The fixture is always isolated from the player's actual profile.
+const PROFILE := preload("res://career.gd")
+var checks := 0
+var failures := 0
+var folder := ""
+
+func _initialize() -> void:
+	_run.call_deferred()
+
+func _check(condition: bool, message: String) -> void:
+	checks += 1
+	if not condition:
+		push_error(message)
+		failures += 1
+
+func _open():
+	var profile = PROFILE.new()
+	profile._folder = folder
+	profile.load_profile()
+	return profile
+
+func _legacy(filename: String, section: String, entries: Dictionary) -> void:
+	var cfg := ConfigFile.new()
+	for key in entries:
+		cfg.set_value(section, key, entries[key])
+	_check(cfg.save(folder + filename) == OK, "Could not set up legacy fixture")
+
+func _run() -> void:
+	folder = "user://career_test_%d_%d/" % [OS.get_process_id(), Time.get_ticks_usec()]
+	if DirAccess.make_dir_absolute(folder) != OK:
+		quit(1)
+		return
+	_legacy("stars.cfg", "Stars", {"collected": 80})
+	_legacy("high_score.cfg", "HighScore", {"score": 450})
+	_legacy("upgrades.cfg", "Upgrades", {"engine": 3, "fuel": 0, "armor": 99})
+	var profile = _open()
+	_check(profile.stars == 80 and profile.high_score == 450, "Legacy wallet or score lost")
+	_check(profile.levels.engine == 3 and profile.levels.fuel == 1 and profile.levels.armor == 5,
+		"Legacy migration should clamp levels")
+	_check(profile.levels.control == 1 and profile.levels.magnet == 1, "Missing key did not default to 1")
+	_check(profile._revision == 1, "New profile missing")
+	_check(profile.owned == [0] and profile.selected == 0, "Original ship missing")
+	_check(not profile.choose_ship(9) and not profile.choose_ship(-1) and not profile.choose_ship(10),
+		"Invalid ship transaction")
+	_check(profile.choose_ship(1) and profile.stars == 0, "Purchase did not charge exact price")
+	_check(profile.choose_ship(0) and profile.choose_ship(1) and profile.stars == 0, "Charged twice for ship")
+	_check(not profile.upgrade("armor") and not profile.upgrade("fuel") and not profile.upgrade("bad"),
+		"Invalid upgrade accepted")
+	_check(profile.tasks(false).size() >= 30 and profile.tasks(true).size() == 3, "Quest counts")
+	var badge: Dictionary = profile.tasks(false)[0]
+	_check(not profile.claim(badge.id), "Unfinished achievement paid")
+	_check(profile.zone_index(1199) == 0 and profile.zone_index(1200) == 1 and profile.zone_index(999999) == 9,
+		"Zone boundaries")
+	_check(profile.finish_flight({"taps": 0, "stars": 50}).earned == 0 and profile.flights == 0,
+		"No reward until launch")
+	var run := {"id": profile.begin_flight(), "score": 500, "altitude": 4200, "combo": 8, "stars": 60,
+		"perfect": 5, "turbo": 2, "rings": 6, "hits": 18, "taps": 22}
+	var result: Dictionary = profile.finish_flight(run)
+	_check(result.saved and result.record and result.zone_bonus == 35 and result.earned == 128,
+		"First-time zone rewards or payout incorrect")
+	_check(profile.stars == 128 and profile.flights == 1 and profile.best_combo == 8 and profile.best_altitude == 4200,
+		"Run stats not recorded")
+	profile.free()
+	profile = _open()
+	_check(profile.selected == 1 and profile.owned == [0, 1] and profile.high_score == 500,
+		"Purchase or record did not persist")
+	_check(profile.finish_flight(run).earned == 0 and profile.stars == 128 and profile.flights == 1,
+		"Reward duplicated across restart")
+	for i in range(4):
+		run.id = profile.begin_flight()
+		var again: Dictionary = profile.finish_flight(run)
+		_check(again.saved and not again.record and again.earned == 93 and again.zone_bonus == 0,
+			"Repeated zone paid a second reward")
+	_check(profile.claim(badge.id) and not profile.claim(badge.id) and not profile.claim("bad"),
+		"One-time badge claim")
+	var before: int = profile.stars
+	var price: int = profile.upgrade_price("control")
+	_check(price > 0 and profile.upgrade("control") and profile.stars == before - price, "Upgrade debit")
+	var today: Array = profile.tasks(true)
+	for task in today:
+		_check(profile.claim(task.id) and not profile.claim(task.id), "Daily reward should pay exactly once")
+	before = profile.stars
+	profile.free()
+	profile = _open()
+	_check(profile.flights == 5 and profile.stars == before and profile.levels.control == 2, "Saved progression")
+	_check(not profile.claim(today[0].id) and not profile.claim(badge.id), "Repeated reward after restart")
+	profile._date = "2001-01-01"
+	for task in profile.tasks(true):
+		_check(task.progress == 0 and not task.claimed, "Daily rollover")
+	_check(profile.tasks(false)[0].claimed, "Rollover cleared achievements")
+	_check(profile.upgrade("fuel"), "Failed to write next revision")
+	var latest: String = PROFILE.SAVE_FILES[profile._revision % 2]
+	profile.free()
+	var file := FileAccess.open(folder + latest, FileAccess.WRITE)
+	file.store_string('{"version":1,"stars":')
+	file.close()
+	profile = _open()
+	_check(profile.stars == before and profile.selected == 1 and profile.flights == 5 and profile.levels.fuel == 1,
+		"Interrupted save did not recover previous slot")
+	_check(profile.upgrade("fuel"), "Recovered profile must remain writable")
+	profile.free()
+	var original := ConfigFile.new()
+	_check(original.load(folder + "stars.cfg") == OK and original.get_value("Stars", "collected") == 80,
+		"Legacy save overwritten")
+	var dir := DirAccess.open(folder)
+	for file_name in dir.get_files():
+		dir.remove(file_name)
+	DirAccess.remove_absolute(folder)
+	print("Career tests: %d/%d passed" % [checks - failures, checks])
+	quit(0 if failures == 0 else 1)

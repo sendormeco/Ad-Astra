@@ -11,7 +11,6 @@ const SPIN_SPEED := 5.6
 const SPEED_BONUS_STEP := 0.05
 const MAX_BONUS_STEPS := 5
 
-@export var kvadrat: Sprite2D
 @export var acceleration := 220000.0
 @export var extra_acceleration := 120000.0
 @export var max_speed := 7000.0
@@ -31,12 +30,10 @@ const MAX_BONUS_STEPS := 5
 @export var ship_sprite3: Sprite2D
 @export var ship_sprite4: Sprite2D
 @export var ship_sprite5: Sprite2D
-@export var white_screen: ColorRect
-@export var flash_duration := 0.5
 
 @onready var game = get_parent()
 @onready var camera = $"../Camera2D"
-@onready var trail_toggle: Button = $"../TrailToggle"
+@onready var view := preload("res://ship_view.gd").new()
 @onready var base_acceleration := acceleration
 @onready var base_extra_acceleration := extra_acceleration
 @onready var sprite_timer := Timer.new()
@@ -55,6 +52,16 @@ var _pending_thrust := false
 var _tap_angle := 0.0
 var _pulse := 0.0
 var _last_hit := false
+var perfect := false
+var turbo_left := 0.0
+var ring_left := 0.0
+var precision_left := 0.0
+var turn_factor := 1.0
+var invulnerable := 0.0
+var _flame_time := 0.0
+
+const CENTER_ANGLE := 3.0 * PI / 180.0
+const TURBO_DURATION := 3.0
 
 func _ready() -> void:
 	$Eye.visible = randi() % 100 == 0
@@ -62,7 +69,15 @@ func _ready() -> void:
 	update_screen_bounds()
 	get_viewport().size_changed.connect(update_screen_bounds)
 	fuel = max_fuel
-	white_screen.visible = false
+	$Sprite2D.hide()
+	add_child(view)
+	view.configure(Career.selected, Career.levels)
+	move_child(view, 1)
+	$Trace.local_coords = false
+	$Trace.color = Color("fff3b7")
+	var ramp := Gradient.new()
+	ramp.colors = PackedColorArray([Color.WHITE, Color(1,1,1,0)])
+	$Trace.color_ramp = ramp
 	sprite_timer.one_shot = true
 	sprite_timer.wait_time = 0.2
 	sprite_timer.timeout.connect(hide_sprites)
@@ -102,11 +117,18 @@ func _physics_process(delta: float) -> void:
 	if not is_active or is_dead or delta <= 0.0:
 		_pending_thrust = false
 		return
+	turbo_left = maxf(0.0, turbo_left - delta)
+	precision_left = maxf(0.0, precision_left - delta)
+	ring_left = maxf(0.0, ring_left - delta)
+	invulnerable = maxf(0.0, invulnerable - delta)
 	if position.y > camera.max_y_position + 3000.0:
 		die()
 		return
 	if click_count > 0:
 		velocity += gravity * delta
+		_flame_time += delta
+		if turbo_left > 0.0 or ring_left > 0.0:
+			velocity.y = move_toward(velocity.y, -speed_limit(), delta * 5600.0)
 	if _pending_thrust:
 		_pending_thrust = false
 		if fuel > 0:
@@ -121,41 +143,69 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if absf(position.x) > screen_width:
 		position.x = wrapf(position.x, -screen_width, screen_width)
-	if global_position.y < -kvadrat.max_height:
-		$Trace.emitting = false
+	$Trace.emitting = Events.trail and velocity.length_squared() > 90000
+	$Trace.color = Color("7bf7ff") if turbo_left > 0.0 else Color("fff5c3")
+	view.modulate.a = 0.52 if invulnerable > 0 and sin(invulnerable * 22.0) > 0.0 else 1.0
 	_pulse = maxf(0.0, _pulse - delta / 0.25)
 	queue_redraw()
 
 func speed_limit() -> float:
 	var steps := clampi(combo - 1, 0, MAX_BONUS_STEPS)
-	return max_speed * (1.0 + SPEED_BONUS_STEP * steps)
+	var boost := 0.4 if turbo_left > 0.0 else (0.18 if ring_left > 0.0 else 0.0)
+	return max_speed * (1.0 + SPEED_BONUS_STEP * steps + boost + (0.09 if precision_left > 0 else 0.0))
+
+func through_ring() -> void:
+	fuel = mini(max_fuel, fuel + 1)
+	ring_left = 1.35
+	velocity.y = minf(velocity.y, -speed_limit() * 0.92)
+
+func take_hit() -> void:
+	if invulnerable > 0.0 or is_dead:
+		return
+	if turbo_left > 0.0:
+		game.smash()
+	elif armor > 1:
+		armor -= 1
+		invulnerable = 1.4
+		game.absorb()
+	else:
+		die()
 
 func _apply_thrust(angle: float) -> void:
-	var perfect := absf(angle) <= PERFECT_ANGLE
+	var in_gate := absf(angle) <= PERFECT_ANGLE
 	# Двойное касание в одном проходе не тратит топливо и не даёт второе комбо.
-	if perfect and not _combo_armed:
+	if in_gate and not _combo_armed:
 		return
 	click_count += 1
 	fuel -= 1
-	_last_hit = perfect
+	_last_hit = in_gate
+	perfect = absf(angle) <= CENTER_ANGLE
 	_pulse = 1.0
-	$Trace.emitting = trail_toggle.button_pressed and global_position.y >= -kvadrat.max_height
 	var impulse := acceleration
-	if perfect:
+	if in_gate:
 		_combo_armed = false
 		combo += 1
 		best_combo = maxi(combo, best_combo)
 		impulse += extra_acceleration * mini(combo, MAX_BONUS_STEPS + 1)
+		if combo % 3 == 0:
+			fuel = mini(fuel + 1, max_fuel)
+		if combo % 5 == 0:
+			turbo_left = TURBO_DURATION
+		if perfect:
+			precision_left = 0.55
+			impulse *= 1.13
 		$thurst.play()
 	else:
 		combo = 0
+		turbo_left = 0.0
+		precision_left = 0.0
 		if absf(angle) > PI / 2.0:
 			impulse *= 1.5
 		$lil_thurst.play()
 	velocity += Vector2.UP.rotated(angle) * impulse * IMPULSE_SCALE
 	ship_sprite.visible = true
 	ship_sprite2.visible = true
-	ship_sprite3.visible = perfect
+	ship_sprite3.visible = in_gate
 	ship_sprite4.visible = true
 	ship_sprite5.visible = true
 	sprite_timer.start()
@@ -163,11 +213,11 @@ func _apply_thrust(angle: float) -> void:
 
 func _rotate_ship(delta: float) -> void:
 	var angle := wrapf(rotation, -PI, PI)
-	var steer := Input.get_axis("left_move", "right_move")
-	var speed := SPIN_SPEED * lerpf(0.55, 1.0, minf(velocity.length() / max_speed, 1.0))
+	var steer := Input.get_axis("left_move", "right_move") if control_level >= 2 else 0.0
+	var speed := SPIN_SPEED * turn_factor * lerpf(0.55, 1.0, minf(velocity.length() / max_speed, 1.0))
 	if not is_zero_approx(steer):
 		_turn_sign = signf(steer)
-		speed = absf(steer) * (2.6 + 0.6 * control_level)
+		speed = absf(steer) * (2.6 + 0.6 * control_level) * turn_factor
 	# Пока сектор доступен, возле вертикали вращение плавно замедляется.
 	if _combo_armed:
 		speed *= lerpf(0.55, 1.0, smoothstep(PERFECT_ANGLE, REARM_ANGLE, absf(angle)))
@@ -177,6 +227,14 @@ func _rotate_ship(delta: float) -> void:
 
 func _draw() -> void:
 	# Контрастная дуга остаётся над ракетой, метка следует за её носом.
+	if click_count > 0 and (fuel > 0 or _pulse > 0 or turbo_left > 0):
+		var length := 28.0 + 26.0 * velocity.length() / max_speed + _pulse * 54.0 + 7.0 * sin(_flame_time * 39)
+		var plasma := turbo_left > 0.0 or ring_left > 0.0
+		if plasma:
+			length *= 1.6
+		_draw_flame(22, length, Color("2ed8f7") if plasma else Color("ff8429"))
+		_draw_flame(13, length * 0.7, Color("b0fbff") if plasma else Color("ffea7d"))
+		_draw_flame(7, length * 0.41, Color("fffdf5"))
 	var ready := _combo_armed and fuel > 0
 	var aligned := ready and absf(wrapf(rotation, -PI, PI)) <= PERFECT_ANGLE
 	var ink := Color("102b46")
@@ -187,6 +245,8 @@ func _draw() -> void:
 	const RADIUS := 196.0
 	draw_arc(Vector2.ZERO, RADIUS, TOP - PERFECT_ANGLE, TOP + PERFECT_ANGLE, 24, ink, 21.0, true)
 	draw_arc(Vector2.ZERO, RADIUS, TOP - PERFECT_ANGLE, TOP + PERFECT_ANGLE, 24, color, 12.0, true)
+	if ready:
+		draw_arc(Vector2.ZERO, RADIUS, TOP - CENTER_ANGLE, TOP + CENTER_ANGLE, 10, Color("ffcf39"), 14.0, true)
 	for edge in [-PERFECT_ANGLE, PERFECT_ANGLE]:
 		var axis := Vector2.UP.rotated(edge)
 		draw_line(axis * 179.0, axis * 213.0, ink, 10.0, true)
@@ -198,12 +258,16 @@ func _draw() -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(-16,-162), Vector2(0,-191), Vector2(16,-162)]), ink)
 	draw_colored_polygon(PackedVector2Array([Vector2(-9,-166), Vector2(0,-183), Vector2(9,-166)]), mint if aligned else Color.WHITE)
 
+func _draw_flame(radius: float, length: float, color: Color) -> void:
+	draw_colored_polygon(PackedVector2Array([Vector2(-radius,149),Vector2(-radius*0.86,165),
+		Vector2(0,158+length),Vector2(radius*0.86,165),Vector2(radius,149)]), color)
+
 func hide_sprites() -> void:
 	for flame in [ship_sprite, ship_sprite2, ship_sprite3, ship_sprite4, ship_sprite5]:
 		flame.visible = false
 
 func _on_fuel_regen_timeout() -> void:
-	if is_active and not is_dead and fuel < max_fuel:
+	if click_count > 0 and is_active and not is_dead and fuel < max_fuel:
 		fuel = mini(max_fuel, fuel + fuel_regen_amount)
 		queue_redraw()
 
@@ -220,14 +284,8 @@ func die() -> void:
 		if child is CollisionShape2D:
 			child.set_deferred("disabled", true)
 	hide()
-	white_screen.color = Color(1, 0, 0)
-	white_screen.modulate.a = 0.65
-	white_screen.visible = true
-	var tween := create_tween()
-	tween.tween_property(white_screen, "modulate:a", 0.0, flash_duration)
-	await tween.finished
-	white_screen.color = Color.BLACK
-	white_screen.modulate.a = 0.7
+	game.explode(position)
+	await get_tree().create_timer(0.48, false).timeout
 	game.rocked_died()
 
 func _on_area_2d_area_entered(area: Area2D) -> void:
@@ -242,4 +300,4 @@ func update_screen_bounds() -> void:
 	screen_width = get_viewport_rect().size.x * 0.5 / camera.zoom.x + 150.0
 
 func _update_trail(enabled: bool) -> void:
-	$Trace.emitting = enabled and click_count > 0 and global_position.y >= -kvadrat.max_height
+	$Trace.emitting = enabled and click_count > 0

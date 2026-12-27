@@ -17,12 +17,11 @@ func _on_body_entered(body):
 		game.picked_up_star()
 
 func _physics_process(delta):
-	if magneted == true:
+	if magneted and $Sprite2D.visible and not rocket.is_dead:
 		move_towards_rocket(delta)
 
 func move_towards_rocket(delta):
-	var direction = (rocket.global_position - global_position).normalized()
-	position += direction * 800 * delta  # Двигаем звезду к ракете
+	global_position = global_position.move_toward(rocket.global_position, (rocket.velocity.length() + 2500.0) * delta)  # Двигаем звезду к ракете
 
 
 func play_effect():

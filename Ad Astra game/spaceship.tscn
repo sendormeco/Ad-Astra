@@ -33,12 +33,12 @@ magnet_collision = NodePath("Area2D/CollisionShape2D")
 [node name="Trace" type="CPUParticles2D" parent="."]
 position = Vector2(1, 163)
 scale = Vector2(0.996032, 0.782978)
-amount = 1000
-lifetime = 6.0
+amount = 55
+lifetime = 0.36
 texture = ExtResource("2_i5wpj")
 gravity = Vector2(0, 0)
-scale_amount_min = 0.06
-scale_amount_max = 0.06
+scale_amount_min = 0.05
+scale_amount_max = 0.095
 color = Color(0, 0, 0, 1)
 
 [node name="Sprite2D" type="Sprite2D" parent="."]

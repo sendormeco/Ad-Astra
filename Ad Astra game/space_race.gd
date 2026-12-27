@@ -1,394 +1,217 @@
-extends Node2D  # Корневой узел вашей главной сцены
+extends Node2D
 
-var fade_rect: ColorRect
-@onready var secret_audio1 = $AudioStreamPlayer4
-@onready var starting_audio = $AudioStreamPlayer
-@onready var cash_audio = $AudioStreamPlayer2
-@onready var space_audio = $AudioStreamPlayer3
-@export var upgrade_controller = Node2D
-@onready var stars_collected: int = 0
-@onready var custom_cursor_texture = preload("res://cursor_h.png")
-@onready var progress_bar: TextureProgressBar
-@onready var rocket_indicator: TextureRect
-@onready var score: int = 0
-@onready var high_score: int = 0
-@export var moon: Sprite2D
-@export var kvadrat: Sprite2D
-@export var initial_fuel_upgrade_price: int = 25
-@export var initial_magnet_upgrade_price: int = 500
-@export var initial_engine_upgrade_price: int = 250
-@export var initial_control_upgrade_price: int = 500
-@export var initial_armor_upgrade_price: int = 2500
-@export var fuel_upgrade_label: RichTextLabel
-@export var engine_upgrade_label: RichTextLabel
-@export var control_upgrade_label: RichTextLabel
-@export var armor_upgrade_label: RichTextLabel
-@export var magnet_upgrade_label: RichTextLabel
-@export var kvadRat: Sprite2D
-@export var camera: Camera2D
-@export var pause_button: Button
-@export var rocket: CharacterBody2D
-@export var score_label: RichTextLabel
-@export var high_score_label: RichTextLabel
-@export var stars_label: RichTextLabel
-@export var restart_stars_label: Label
-@export var restart_score_label: Label
-@export var restart_high_score_label: Label
-@export var combo_label: Label
-@export var achivement_label: Label
-@export var restart_menu: Control
-@export var fuel_label: RichTextLabel
-@export var fuel_upgrade_button: Button
-@export var starting_music_fade_time: float = 100000
-@export var fade_duration: float = 1
-@onready var backg = $Camera2D/ColorRect
-var paused = false
-var last_rocket_position_y: float = 0.0
-const HIGH_SCORE_FILE = "user://high_score.cfg"
-const STARS_FILE = "user://stars.cfg"
-const UPGRADES_FILE = "user://upgrades.cfg"
-var stars_collected_today: int = 0
-var fuel_upgrades: int = 0
-var magnet_upgrades: int = 0
-var engine_upgrades: int = 0
-var control_upgrades: int = 0
-var armor_upgrades: int = 0
-var fuel_upgrade_price: int
-var control_upgrade_price: int
-var engine_upgrade_price: int
-var magnet_upgrade_price: int
-var armor_upgrade_price: int
-var music_changed = false
-var reached_space = false
-var reached_outer_space = false
-var reached_moon = false
+const SKY := preload("res://flight_sky.gd")
+const HUD := preload("res://flight_hud.gd")
+const START_Y := 1631.0
+const UNITS_PER_METER := 30.0
+const CURSOR := preload("res://cursor_h.png")
+@onready var rocket = $space_ship
+@onready var camera = $Camera2D
+var sky := SKY.new()
+var hud := HUD.new()
+var altitude := 0
+var peak := 0
+var score := 0
+var pickups := 0
+var hits := 0
+var perfect := 0
+var turbos := 0
+var rings := 0
+var shattered := 0
+var zone := 0
+var flight_id := 0
+var finished := false
+var paused := false
+var receipt: Dictionary = {}
+var _shake_left := 0.0
+var _last_display := -1
 
-func _ready():
-	_create_fade_rect()
-	var fade_in = create_tween()
-	fade_in.tween_property(fade_rect, "modulate:a", 0.0, fade_duration)
-	fade_in.tween_callback(_remove_fade_rect)
+func _ready() -> void:
+	Input.set_custom_mouse_cursor(CURSOR)
+	var backdrop := CanvasLayer.new()
+	backdrop.layer = -5
+	add_child(backdrop)
+	backdrop.add_child(sky)
+	for item in [$TextureRect, $TextureRect2]:
+		item.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hud)
+	hud.bind_game(self)
 	rocket.thrust_applied.connect(_on_thrust_applied)
-	# Фон и земля не должны перехватывать касания.
-	$TextureRect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	$TextureRect2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	apply_loadout()
+	hud.update_values()
 
-	stars_collected_today = 0
-	Input.set_custom_mouse_cursor(custom_cursor_texture)
-	kvadRat = $KvadRat
-	camera = $Camera2D
-	progress_bar = $Camera2D/TextureProgressBar
-	rocket_indicator = $Camera2D/RocketIndicator
-	progress_bar.max_value = kvadRat.max_height
-	backg.position = progress_bar.position
-	backg.position.x -= 7
-	load_high_score()  # Загружаем рекорд при запуске игры
-	load_stars_collected()
-	reset_upgrades()
-	load_upgrades()
-	set_upgrade_prices()
-	rocket_load_upgrade_config()
-	update_upgrade_prices()
-
-func _physics_process(delta):
-	update_achivement_label()
-	update_fuel_label()
-	update_stars_label()
-	update_high_score()
-	score_label.text = str(score)
-	high_score_label.text = "РК " + str(high_score)
-	restart_high_score_label.text = "РЕКОРД " + str(high_score)
-	restart_score_label.text = "СЧЁТ " + str(score)
-	restart_stars_label.text = "ЗВЁЗД СОБРАНО " + str(stars_collected_today)
-	#reset_upgrades()
-	if rocket.global_position.y < -kvadrat.max_height:
-		change_music()
-		reached_space = true
-	
-	if rocket.global_position.y < -kvadrat.max_height * 1.5:
-		reached_outer_space = true
-		
-	if rocket.global_position.y < moon.position.y:
-		reached_moon = true
-	
-	
-	var distance = kvadRat.max_height + camera.position.y
-	progress_bar.value = clamp(distance, 0, progress_bar.max_value)
-
-	var rocket_position = ((progress_bar.max_value - distance) / progress_bar.max_value) * progress_bar.size.y
-	rocket_indicator.position = Vector2(progress_bar.position.x, progress_bar.position.y + 2 * progress_bar.size.y - rocket_position - 200)
-	if rocket_indicator.position.y < progress_bar.position.y - 50:
-		rocket_indicator.visible = false
-	if rocket.position.y < last_rocket_position_y:
-		var distance_travelled = -rocket.position.y + last_rocket_position_y
-		score += distance_travelled * 0.03  # Увеличьте множитель по необходимости
-		last_rocket_position_y = rocket.position.y
-
-func update_stars_label():
-	stars_label.text = str(stars_collected)
-
-
-func _exit_tree():
+func _exit_tree() -> void:
 	Input.set_custom_mouse_cursor(null)
+	if paused:
+		get_tree().paused = false
 
-func picked_up_star():
-	score += 10
-	stars_collected += 1
-	stars_collected_today += 1
-	
-
-func update_high_score():
-	if score > high_score:
-		high_score = score
-
-func on_reload_button():
-	Engine.time_scale = 1
-	restart_scene()
-
-func restart_scene():
-	save_upgrades()
-	save_high_score()
-	save_stars_collected()
-	reset_upgrades()
-	get_tree().reload_current_scene()
-
-func _on_thrust_applied(streak: int) -> void:
-	if rocket.click_count == 1:
-		# Убираем магазин с пути, чтобы он не перекрывал область управления.
-		for button in [$fuel_upgrade_button, $magnet_upgrade_button, $engine_upgrade_button,
-				$control_upgrade_button, $armor_upgrade_button, $TrailToggle]:
-			button.hide()
-		var steer_enabled := control_upgrades > 1 and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available())
-		$Camera2D/LeftButton.visible = steer_enabled
-		$Camera2D/RightButton.visible = steer_enabled
-	combo_label.show_streak(streak)
-	update_fuel_label()
-
-
-func save_high_score():
-	var config = ConfigFile.new()
-	config.set_value("HighScore", "score", high_score)  # Сохраняем значение high_score
-	config.save(HIGH_SCORE_FILE)
-
-func load_high_score():
-	var config = ConfigFile.new()
-	if config.load(HIGH_SCORE_FILE) == OK:
-		high_score = config.get_value("HighScore", "score", 0)  # Получаем значение
-	else:
-		print("Не удалось загрузить рекорд. Устанавливаем в 0.")
-		high_score = 0
-
-func save_stars_collected():
-	var config = ConfigFile.new()
-	config.set_value("Stars", "collected", stars_collected)
-	config.save(STARS_FILE)
-
-func load_stars_collected():
-	var config = ConfigFile.new()
-	if config.load(STARS_FILE) == OK:
-		stars_collected = config.get_value("Stars", "collected", 0)
-	else:
-		print("Не удалось загрузить количество собранных звёзд. Устанавливаем в 0.")
-		stars_collected = 0
-
-func rocked_died():
-	$Camera2D/LeftButton.hide()
-	$Camera2D/RightButton.hide()
-	combo_label.hide()
-	$Camera2D/RestartMenu/BestCombo.text = "Лучшая серия  x%d" % rocket.best_combo
-	var current_score = score  # Предполагаем, что счёт хранится в Global
-	if RecordsManager.is_new_record(current_score):
-		RecordsManager.add_record(current_score)
-	restart_menu.visible = true
-	Engine.time_scale = 0
-	
-func update_fuel_label():
-	fuel_label.text = "Топливо: " + str(rocket.fuel) + "/" + str(rocket.max_fuel)
-
-func update_upgrade_prices():
-	if fuel_upgrades < 50:
-		fuel_upgrade_label.text = str(fuel_upgrade_price)
-	else:
-		fuel_upgrade_label.text = "MAX"
-	if magnet_upgrades < 6:
-		magnet_upgrade_label.text = str(magnet_upgrade_price)
-	else:
-		magnet_upgrade_label.text = "MAX"
-	if engine_upgrades < 11:
-		engine_upgrade_label.text = str(engine_upgrade_price)
-	else:
-		engine_upgrade_label.text = "MAX"
-	if control_upgrades < 6:
-		control_upgrade_label.text = str(control_upgrade_price)
-	else:
-		control_upgrade_label.text = "MAX"
-	if armor_upgrades < 5:
-		armor_upgrade_label.text = str(armor_upgrade_price)
-	else:
-		armor_upgrade_label.text = "MAX"
-	print(fuel_upgrade_price, " text is ", fuel_upgrade_label.text)
-
-
-func _on_fuel_upgrade_button_pressed():
-	if stars_collected >= fuel_upgrade_price and fuel_upgrades < 50:
-		stars_collected -= fuel_upgrade_price
-		save_stars_collected()
-		fuel_upgrades += 1
-		save_upgrades()
-		load_upgrades()
-		set_upgrade_prices()
-		update_upgrade_prices()
-		rocket_load_upgrade_config()
-		cash_audio.play()
-
-func _on_magnet_upgrade_button_pressed():
-	if stars_collected >= magnet_upgrade_price and magnet_upgrades < 6:
-		stars_collected -= magnet_upgrade_price
-		save_stars_collected()
-		magnet_upgrades += 1
-		save_upgrades()
-		load_upgrades()
-		set_upgrade_prices()
-		update_upgrade_prices()
-		rocket_load_upgrade_config()
-		cash_audio.play()
-
-func _on_engine_upgrade_button_pressed():
-	if stars_collected >= engine_upgrade_price and engine_upgrades < 11:
-		stars_collected -= engine_upgrade_price
-		save_stars_collected()
-		engine_upgrades += 1
-		save_upgrades()
-		load_upgrades()
-		set_upgrade_prices()
-		update_upgrade_prices()
-		rocket_load_upgrade_config()
-		cash_audio.play()
-
-func _on_control_upgrade_button_pressed():
-	if stars_collected >= control_upgrade_price and control_upgrades < 6:
-		stars_collected -= control_upgrade_price
-		save_stars_collected()
-		control_upgrades += 1
-		save_upgrades()
-		load_upgrades()
-		set_upgrade_prices()
-		update_upgrade_prices()
-		rocket_load_upgrade_config()
-		cash_audio.play()
-
-func _on_armor_upgrade_button_pressed():
-	if stars_collected >= armor_upgrade_price and armor_upgrades < 5:
-		stars_collected -= armor_upgrade_price
-		save_stars_collected()
-		armor_upgrades += 1
-		save_upgrades()
-		load_upgrades()
-		set_upgrade_prices()
-		update_upgrade_prices()
-		rocket_load_upgrade_config()
-		cash_audio.play()
-
-func save_upgrades():
-	var config = ConfigFile.new()
-	config.set_value("Upgrades", "fuel", fuel_upgrades)
-	config.set_value("Upgrades", "magnet", magnet_upgrades)
-	config.set_value("Upgrades", "engine", engine_upgrades)
-	config.set_value("Upgrades", "control", control_upgrades)
-	config.set_value("Upgrades", "armor", armor_upgrades)
-	config.save(UPGRADES_FILE)
-
-func load_upgrades():
-	var config = ConfigFile.new()
-	if config.load(UPGRADES_FILE) == OK:
-		fuel_upgrades = config.get_value("Upgrades", "fuel", 0)
-		magnet_upgrades = config.get_value("Upgrades", "magnet", 0)
-		engine_upgrades = config.get_value("Upgrades", "engine", 0)
-		control_upgrades = config.get_value("Upgrades", "control", 0)
-		armor_upgrades = config.get_value("Upgrades", "armor", 0)
-	else:
-		print("Не удалось загрузить апгрейды. Устанавливаем в 0.")
-		
-func reset_upgrades():
-	fuel_upgrades = 1
-	magnet_upgrades = 1
-	engine_upgrades = 1
-	control_upgrades = 1
-	armor_upgrades = 1
-	
-func rocket_load_upgrade_config():
-	var engine_factor := 1.0 + engine_upgrades * 0.07
-	rocket.max_fuel = 10 + (fuel_upgrades - 1)
+func apply_loadout() -> void:
+	if rocket.click_count > 0:
+		return
+	var profile: Dictionary = Career.ships[Career.selected]
+	var levels := Career.levels
+	var engine_factor := (1.0 + int(levels.engine) * 0.07) * float(profile.thrust)
+	rocket.max_fuel = 9 + int(levels.fuel) + int(profile.fuel)
 	rocket.fuel = rocket.max_fuel
 	rocket.acceleration = rocket.base_acceleration * engine_factor
 	rocket.extra_acceleration = rocket.base_extra_acceleration * engine_factor
-	rocket.fuel_regen_amount = floori(fuel_upgrades / 10.0)
-	rocket.control_level = control_upgrades
-	rocket.armor = armor_upgrades
-	rocket.is_magnet_active = magnet_upgrades > 1
-	rocket.magnet_area.scale = Vector2.ONE * (75 + 50 * (magnet_upgrades - 1)) if rocket.is_magnet_active else Vector2.ONE
+	rocket.max_speed = 7000.0 * (1.0 + (int(levels.engine) - 1) * 0.02)
+	rocket.fuel_regen_amount = floori(int(levels.fuel) / 10.0)
+	rocket.control_level = int(levels.control)
+	rocket.turn_factor = float(profile.turn)
+	rocket.armor = int(levels.armor) + int(profile.armor)
+	rocket.is_magnet_active = int(levels.magnet) > 1 or float(profile.magnet) > 1.0
+	var radius := (75 + 50 * (int(levels.magnet)-1)) * float(profile.magnet)
+	rocket.magnet_area.scale = Vector2.ONE * radius if rocket.is_magnet_active else Vector2.ONE
+	rocket.view.configure(Career.selected, levels)
 
+func _physics_process(dt: float) -> void:
+	if finished:
+		return
+	if _shake_left > 0.0:
+		_shake_left = maxf(0.0, _shake_left - dt)
+		camera.offset = Vector2(0,-300) + Vector2(sin(_shake_left*94),cos(_shake_left*128))*_shake_left*85.0
+	if rocket.click_count == 0 or rocket.is_dead:
+		return
+	altitude = maxi(0, floori((START_Y - rocket.position.y) / UNITS_PER_METER))
+	peak = maxi(peak, altitude)
+	score = floori(peak * 0.9) + pickups * 10 + rings * 50 + perfect * 12 + shattered * 100
+	sky.set_altitude(float(altitude))
+	var next_zone := Career.zone_index(peak)
+	if next_zone > zone:
+		zone = next_zone
+		hud.popup(Career.zones[zone].name, true)
+		if zone == 4:
+			_transition_music()
+	if _last_display != altitude or Engine.get_physics_frames() % 6 == 0:
+		hud.update_values()
+		_last_display = altitude
 
-func set_upgrade_prices():
-	fuel_upgrade_price = fuel_upgrades * 2 * initial_fuel_upgrade_price
-	magnet_upgrade_price = magnet_upgrades * 2 * initial_magnet_upgrade_price
-	control_upgrade_price = control_upgrades * 2 * initial_control_upgrade_price
-	engine_upgrade_price = engine_upgrades * 2 * initial_engine_upgrade_price
-	armor_upgrade_price = armor_upgrades * 2 * initial_armor_upgrade_price
+func _transition_music() -> void:
+	var track = $AudioStreamPlayer4 if randf() < 0.01 else $AudioStreamPlayer3
+	track.volume_db = -62.0
+	track.play()
+	var fade := create_tween().set_parallel()
+	fade.tween_property($AudioStreamPlayer, "volume_db", -62.0, 1.4)
+	fade.tween_property(track, "volume_db", 0.0, 1.4)
+	fade.chain().tween_callback($AudioStreamPlayer.stop)
 
-func change_music():
-	if randi() % 10000 == 0:
-		space_audio = $AudioStreamPlayer4
-	starting_audio.volume_db = lerp(starting_audio.volume_db, -80.0, 0.005)
-	
-	if starting_audio.volume_db <= -59 and music_changed == false:  # Проверяем, завершили ли приглушение
-		starting_audio.stop()
-		space_audio.play()
-		space_audio.volume_db = lerp(-10, 0, 0.005)
-		music_changed = true
-		# Вы можете также добавить эффект нарастания громкости новой музыки здесь, если хотите
+func _on_thrust_applied(streak: int) -> void:
+	if rocket.click_count == 1:
+		flight_id = Career.begin_flight()
+		rocket.fuel_regen_timer.start()
+		enable_turns(true)
+		hud.launch()
+	if streak > 0:
+		hits += 1
+	if rocket.perfect:
+		perfect += 1
+	if streak > 0 and streak % 5 == 0:
+		turbos += 1
+		_feedback(0.23, 55)
+	elif rocket.perfect:
+		_feedback(0.1, 16)
+	hud.thrust(streak, rocket.perfect)
+	hud.update_values()
 
-func update_achivement_label():
-	if reached_moon:
-		achivement_label.text = "Луна достигнута!"
-		achivement_label.visible = true
-	elif reached_outer_space:
-		achivement_label.text = "Дальний космос!"
-		achivement_label.visible = true
-	elif reached_space:
-		achivement_label.text = "Выход в космос!"
-		achivement_label.visible = true
+func enable_turns(active: bool) -> void:
+	var show_turns: bool = active and rocket.control_level > 1 and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available())
+	for arrow in [$Camera2D/LeftButton, $Camera2D/RightButton]:
+		arrow.visible = show_turns
+
+func _feedback(strength: float, msec: int) -> void:
+	if Events.shake:
+		_shake_left = strength
+	if Events.vibration and OS.has_feature("mobile"):
+		Input.vibrate_handheld(msec)
+
+func picked_up_star() -> void:
+	pickups += 1
+	hud.update_values()
+
+func ring_passed() -> void:
+	rings += 1
+	rocket.through_ring()
+	hud.popup("Кольцо  +1 топливо")
+	_feedback(0.1,20)
+
+func smash() -> void:
+	shattered += 1
+	hud.popup("Астероид  +100")
+	_feedback(0.14,25)
+
+func absorb() -> void:
+	hud.popup("Удар в броню")
+	_feedback(0.18,30)
+
+func burst(where: Vector2, tint: Color) -> void:
+	var particles := CPUParticles2D.new()
+	add_child(particles)
+	particles.global_position = where
+	particles.z_index = 4
+	particles.texture = preload("res://spark_01.png")
+	particles.one_shot = true
+	particles.explosiveness = 1.0
+	particles.lifetime = 0.42
+	particles.amount = 18
+	particles.spread = 180.0
+	particles.gravity = Vector2(0,220)
+	particles.initial_velocity_min = 280
+	particles.initial_velocity_max = 1210
+	particles.scale_amount_min = 0.05
+	particles.scale_amount_max = 0.15
+	particles.color = tint
+	particles.finished.connect(particles.queue_free)
+	particles.restart()
+
+func explode(where: Vector2) -> void:
+	burst(where, Color("ffd361"))
+	_feedback(0.24,75)
+	enable_turns(false)
+	hud.pause_button.hide()
+	var boom := AudioStreamPlayer.new()
+	boom.stream = preload("res://explosionCrunch_000.ogg")
+	boom.bus = "Sounds"
+	boom.volume_db = -14
+	add_child(boom)
+	boom.play()
+
+func _bank() -> void:
+	if receipt.get("saved",false) or flight_id == 0:
+		return
+	receipt = Career.finish_flight({"id": flight_id,"score":score,"altitude":peak,
+		"combo":rocket.best_combo,"stars":pickups,"perfect":perfect,"turbo":turbos,
+		"rings":rings,"hits":hits,"taps":rocket.click_count})
+	if receipt.saved and RecordsManager.is_new_record(score):
+		RecordsManager.add_record(score)
+
+func rocked_died() -> void:
+	if finished:
+		return
+	finished = true
+	_bank()
+	hud.results()
+
+func set_paused(value: bool) -> void:
+	if finished or rocket.is_dead:
+		return
+	paused = value
+	rocket.is_active = not value
+	rocket._pending_thrust = false
+	enable_turns(not value and rocket.click_count > 0)
+	get_tree().paused = value
+	hud.pause_overlay(value)
+
+func navigate(target: String) -> void:
+	_bank()
+	if flight_id != 0 and not receipt.get("saved",false):
+		hud.popup("Не удалось сохранить")
+		return
+	get_tree().paused = false
+	paused = false
+	if target == "restart":
+		get_tree().reload_current_scene()
 	else:
-		achivement_label.visible = false
-		
-func _create_fade_rect():
-	fade_rect = ColorRect.new()
-	fade_rect.color = Color.BLACK
-	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var view_size := get_viewport_rect().size / camera.zoom / camera.scale
-	fade_rect.position = camera.offset / camera.scale - view_size * 0.5
-	fade_rect.size = view_size
-	camera.add_child(fade_rect)
-
-
-func _remove_fade_rect():
-	if is_instance_valid(fade_rect):
-		fade_rect.queue_free()
-
-func change_scene_with_fade(target_scene: String):
-	# Создаем новый ColorRect для перехода
-	_create_fade_rect()
-	fade_rect.modulate.a = 0.0  # Начинаем прозрачным
-	
-	var fade_out = create_tween()
-	fade_out.tween_property(fade_rect, "modulate:a", 1.0, fade_duration)
-	fade_out.tween_callback(func():
-		get_tree().change_scene_to_file(target_scene)
-	)
-
-func on_exit_button():
-	save_upgrades()
-	save_high_score()
-	save_stars_collected()
-	reset_upgrades()
-	get_tree().change_scene_to_packed(preload("res://main_menu.tscn"))
+		if target == "hangar":
+			get_tree().set_meta("open_hangar",true)
+		get_tree().change_scene_to_file("res://main_menu.tscn")

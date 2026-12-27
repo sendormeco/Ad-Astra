@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="Ad Astra"
-config/version="1.0.3"
+config/version="1.1.0"
 run/main_scene="res://loading_screen.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 run/max_fps=120
@@ -26,6 +26,7 @@ run/size/viewport_height=1920
 RecordsManager="*res://RecordsManager.gd"
 AdManager="*res://AdManager.gd"
 Events="*res://events.gd"
+Career="*res://career.gd"
 YandexSDK="*res://addons/godot-yandex-games-sdk/yandex_sdk.gd"
 
 [display]
@@ -74,4 +75,4 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_2d=2
-anti_aliasing/quality/use_taa=true
+anti_aliasing/quality/use_taa=false
