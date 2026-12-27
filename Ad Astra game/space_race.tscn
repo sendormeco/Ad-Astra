@@ -66,7 +66,7 @@ texture = ExtResource("55_wdkw7")
 script = ExtResource("course")
 
 [node name="space_ship" parent="." instance=ExtResource("3_ff6id")]
-texture_filter = 6
+texture_filter = 2
 position = Vector2(-3, 1631)
 scale = Vector2(2, 2)
 acceleration = 250000.0

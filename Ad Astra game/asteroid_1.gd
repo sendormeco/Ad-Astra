@@ -1,24 +1,27 @@
 extends Node2D
 
-@export var speed := 300.0
+const DRIFT := 140.0
+@export var speed := 195.0
+var phase := 0.0
 var direction := 0.5
 var consumed := false
 @onready var origin := position.x
 
 func _ready() -> void:
 	$AudioStreamPlayer.bus = &"Sounds"
+	$Area2D.monitorable = false
 	$Area2D.body_entered.connect(_hit)
 
 func _physics_process(dt: float) -> void:
 	rotation += dt * direction * 0.75
-	position.x += speed * dt * direction
-	if absf(position.x - origin) > 225.0:
-		direction = -absf(direction) * signf(position.x - origin)
+	phase += speed * dt * direction / DRIFT
+	position.x = origin + DRIFT * sin(phase)
 
 func _hit(body: Node) -> void:
 	if consumed or not body.is_in_group("rocket") or body.is_dead:
 		return
 	consumed = true
+	set_physics_process(false)
 	$Area2D.set_deferred("monitoring",false)
 	$AudioStreamPlayer.play()
 	$Sprite2D.hide()

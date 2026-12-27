@@ -2,7 +2,7 @@ name: Ad Astra preview
 on:
   push:
     branches: [feature/rocket-combo]
-    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/build_windows.ps1', '.github/workflows/ad-astra-preview.yml']
+    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/build_windows.ps1', 'tools/sign_android.ps1', 'tools/ANDROID.md', '.github/workflows/ad-astra-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,34 +22,40 @@ jobs:
             !/Ad Astra game/android/
             /tools/
           sparse-checkout-cone-mode: false
-      - name: Install Godot 4.3 with Android and Web templates
+      - name: Install Godot 4.5.1 with Android and Web templates
         shell: bash
         run: |
           set -euo pipefail
           cd "$RUNNER_TEMP"
-          base=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
-          for name in Godot_v4.3-stable_linux.x86_64.zip Godot_v4.3-stable_export_templates.tpz SHA512-SUMS.txt; do
+          base=https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable
+          for name in Godot_v4.5.1-stable_linux.x86_64.zip Godot_v4.5.1-stable_export_templates.tpz SHA512-SUMS.txt; do
             curl -fsSL --retry 3 "$base/$name" -o "$name"
           done
           sha512sum -c SHA512-SUMS.txt --ignore-missing
-          unzip -q Godot_v4.3-stable_linux.x86_64.zip
-          mv Godot_v4.3-stable_linux.x86_64 godot
+          unzip -q Godot_v4.5.1-stable_linux.x86_64.zip
+          mv Godot_v4.5.1-stable_linux.x86_64 godot
           chmod +x godot
           echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
-          to="$HOME/.local/share/godot/export_templates/4.3.stable"
+          to="$HOME/.local/share/godot/export_templates/4.5.1.stable"
           mkdir -p "$to"
-          unzip -qj Godot_v4.3-stable_export_templates.tpz 'templates/android*' 'templates/web*' 'templates/version.txt' -d "$to"
-      - name: Verify and export isolated preview
+          unzip -qj Godot_v4.5.1-stable_export_templates.tpz 'templates/android*' 'templates/web*' 'templates/version.txt' -d "$to"
+      - name: Test flight, capture screens and build Android and Web
         run: bash tools/build_preview.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Ad-Astra-1.11-Android
-          path: build/Ad_Astra_1.11.apk
+          name: Ad-Astra-1.12-Android
+          path: build/Ad_Astra_1.12.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: Ad-Astra-1.11-Web
+          name: Ad-Astra-1.12-RuStore
+          path: build/rustore/
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ad-Astra-1.12-Web
           path: build/web/
           if-no-files-found: error
           retention-days: 14
@@ -59,7 +65,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Ad-Astra-1.11-Screenshots
+          name: Ad-Astra-1.12-Screenshots
           path: build/screens/
           if-no-files-found: error
           retention-days: 14
@@ -82,7 +88,7 @@ jobs:
         run: ./tools/build_windows.ps1
       - uses: actions/upload-artifact@v4
         with:
-          name: Ad-Astra-1.11-Windows
-          path: build/Ad_Astra_1.11.exe
+          name: Ad-Astra-1.12-Windows
+          path: build/Ad_Astra_1.12.exe
           if-no-files-found: error
           retention-days: 14

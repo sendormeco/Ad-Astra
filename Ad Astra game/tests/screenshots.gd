@@ -26,7 +26,9 @@ func _run() -> void:
 	current_scene._rotate_ship(-1)
 	await _shot("02_Hangar")
 	var career = root.get_node("Career")
-	career.stars = 300
+	career.stars = 800
+	career.upgrade("control")
+	career.upgrade("fuel")
 	current_scene._open(5)
 	await _shot("02_Trails")
 	current_scene._choose_trail(3)
@@ -45,6 +47,7 @@ func _run() -> void:
 	await _shot("05_Launch")
 	var game = current_scene
 	var rocket = game.rocket
+	game.get_node("Course").rng.seed = 141
 	var previous := 0.0
 	for tick in 410:
 		var angle: float = rocket.rotation
@@ -54,7 +57,7 @@ func _run() -> void:
 		if rocket.combo >= 5:
 			break
 		await physics_frame
-	await _shot("06_Turbo", 6)
+	await _shot("06_Turbo", 10)
 	await _shot("06_Trail", 21)
 	# Exercise high-altitude art and text alignment without a several-minute flight.
 	for meters in [5350, 9600, 16500, 33000, 102000, 153000]:

@@ -282,18 +282,17 @@ func _move_clouds() -> void:
 		cloud.self_modulate.a = alpha
 
 func _move_meteor() -> void:
-	if _meters <= 2800.0:
+	# A faint, infrequent streak only beyond Earth orbit. Fade at both ends.
+	if _meters <= HEIGHTS[4]:
 		_meteor.hide()
 		return
-	var alpha := smoothstep(2800.0,4000.0,_meters) * (1.0 - 0.65 * smoothstep(7000.0,9000.0,_meters))
-	for i in 3:
-		var t := fposmod(_time * 0.28 + i * 0.367, 1.0)
-		if t < 0.32:
-			_meteor.position = Vector2((0.42 + i * 0.28) * _size.x - t * 1190.0, (0.17 + i * 0.13) * _size.y + t * 1350.0)
-			_meteor.modulate.a = alpha * sin(t / 0.32 * PI)
-			_meteor.show()
-			return
-	_meteor.hide()
+	var t := fposmod(_time, 5.0)
+	if t >= 1.0:
+		_meteor.hide()
+		return
+	_meteor.position = Vector2(0.79 * _size.x - t * 380.0, 0.24 * _size.y + t * 432.0)
+	_meteor.modulate.a = 0.32 * smoothstep(HEIGHTS[4], HEIGHTS[4] + 900.0, _meters) * sin(t * PI)
+	_meteor.show()
 
 func _draw_meteor() -> void:
 	var tint := Color(1,0.89,0.77)

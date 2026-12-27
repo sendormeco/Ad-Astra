@@ -62,7 +62,7 @@ func _simulate() -> void:
 			break
 	print("Trajectory: ticks=", events, " combo=", rocket.best_combo, " fuel=", rocket.fuel,
 		" y=", rocket.position.y, " speed=", max_speed, " ticks_inside=", hit_windows)
-	if rocket.best_combo != 10 or rocket.fuel < 3 or game.turbos != 2 or max_speed < 11549.0 or rocket.position.y >= -60000.0:
+	if rocket.best_combo != 10 or rocket.fuel < 3 or game.turbos != 2 or absf(max_speed - 10353.0) > 0.1 or not (rocket.position.y < -80000 and rocket.position.y > -85000):
 		found_error = true
 		push_error("Unexpected flight trajectory")
 	game.queue_free()

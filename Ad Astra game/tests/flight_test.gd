@@ -126,7 +126,7 @@ func _run() -> void:
 	_check(rocket.fuel == 3 and rocket.combo == 0, "Input during inactivity was applied")
 	# TouchScreenButton uses its own input route, independent of the finger firing the engine.
 	var left: TouchScreenButton = game.get_node("Camera2D/LeftButton")
-	left.show()
+	_check(left.is_visible_in_tree() and game.camera.get_node("RightButton").is_visible_in_tree(), "Missing steering buttons")
 	var pos := left.get_global_transform_with_canvas() * (left.texture_normal.get_size() / 2.0)
 	_check(root.get_visible_rect().has_point(pos), "Steering is outside the viewport")
 	rocket.rotation = PI / 2.0

@@ -6,6 +6,7 @@ $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 if (-not $IsWindows -or -not $env:RUNNER_TEMP) { throw 'Expected a Windows Actions runner.' }
 
+[scriptblock]::Create((Get-Content -Raw -LiteralPath 'tools/sign_android.ps1')) | Out-Null
 $source = (Resolve-Path -LiteralPath 'Ad Astra game').Path
 $out = Join-Path (Get-Location).Path 'build'
 $temp = Join-Path $env:RUNNER_TEMP ('astra-' + [guid]::NewGuid().ToString('N').Substring(0,8))
@@ -13,7 +14,7 @@ $project = Join-Path $temp 'game'
 $standalone = Join-Path $temp 'standalone'
 $settings = Join-Path $env:APPDATA 'Godot'
 $templates = Join-Path $settings 'export_templates/4.3.stable'
-$name = 'Ad_Astra_1.11.exe'
+$name = 'Ad_Astra_1.12.exe'
 $base = 'https://github.com/godotengine/godot-builds/releases/download/4.3-stable'
 $archive = 'Godot_v4.3-stable_win64.exe.zip'
 $bundle = 'Godot_v4.3-stable_export_templates.tpz'
@@ -125,7 +126,7 @@ export/windows/rcedit = "$rcPath"
     Write-Host "Windows export: $description ($($binary.Length) bytes)"
     $templateSize = (Get-Item -LiteralPath (Join-Path $templates 'windows_release_x86_64.exe')).Length
     if ($binary.Length -le ($templateSize + 5MB)) { throw 'The Windows export is missing the embedded game data' }
-    if ($description -ne 'Ad Astra 1.11') { throw 'Windows resource metadata was not applied' }
+    if ($description -ne 'Ad Astra 1.12') { throw 'Windows resource metadata was not applied' }
     $reader = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
     try {
         $reader.BaseStream.Position = 0x3c

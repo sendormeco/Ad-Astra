@@ -7,6 +7,15 @@ signal changed
 const LIMITS := {"fuel": 50, "engine": 11, "control": 6, "armor": 5, "magnet": 6}
 const PRICES := {"fuel": 26, "engine": 65, "control": 35, "armor": 140, "magnet": 90}
 const PRICE_STEP := {"fuel": 4, "engine": 35, "control": 28, "armor": 85, "magnet": 60}
+# Each branch has its own starter curve. From the first level beyond it,
+# charge exactly three times the price of that same upgrade in 1.11.
+const STARTER_PRICES := {
+	"fuel": [8, 16, 30, 55, 90],
+	"engine": [12, 25, 55, 115, 220, 420],
+	"control": [10, 25, 65, 170],
+	"armor": [20, 55, 255],
+	"magnet": [15, 40, 115, 340]
+}
 const SAVE_FILES := ["career11_a.json", "career11_b.json"]
 const COUNTERS := ["flights", "altitude", "combo", "stars", "perfect", "turbo", "rings", "hits", "taps", "score"]
 
@@ -27,32 +36,32 @@ var zones: Array = [
 var ships: Array = [
 	{"name": "Астра", "description": "Базовая ракета", "price": 0, "color": Color("bc3e3b"),
 		"fuel": 0, "thrust": 1.0, "turn": 1.0, "armor": 0, "magnet": 1.0},
-	{"name": "Чиж", "description": "Поворот быстрее на 20%", "price": 80, "color": Color("0d9fa0"),
+	{"name": "Чиж", "description": "Поворот быстрее на 20%", "price": 240, "color": Color("0d9fa0"),
 		"fuel": 0, "thrust": 1.0, "turn": 1.2, "armor": 0, "magnet": 1.0},
-	{"name": "Искра", "description": "Тяга +12%", "price": 125, "color": Color("ed812c"),
+	{"name": "Искра", "description": "Тяга +12%", "price": 375, "color": Color("ed812c"),
 		"fuel": 0, "thrust": 1.12, "turn": 1.0, "armor": 0, "magnet": 1.0},
-	{"name": "Бриз", "description": "Топливо +3", "price": 170, "color": Color("2676d2"),
+	{"name": "Бриз", "description": "Топливо +3", "price": 510, "color": Color("2676d2"),
 		"fuel": 3, "thrust": 1.0, "turn": 1.0, "armor": 0, "magnet": 1.0},
-	{"name": "Пульсар", "description": "Радиус магнита +50%", "price": 225, "color": Color("9657bf"),
+	{"name": "Пульсар", "description": "Радиус магнита +50%", "price": 675, "color": Color("9657bf"),
 		"fuel": 0, "thrust": 1.0, "turn": 1.0, "armor": 0, "magnet": 1.5},
-	{"name": "Бастион", "description": "Броня +2", "price": 320, "color": Color("667a93"),
+	{"name": "Бастион", "description": "Броня +2", "price": 960, "color": Color("667a93"),
 		"fuel": 0, "thrust": 1.0, "turn": 1.0, "armor": 2, "magnet": 1.0},
-	{"name": "Комета", "description": "Тяга и поворот +18%", "price": 410, "color": Color("e04a85"),
+	{"name": "Комета", "description": "Тяга и поворот +18%", "price": 1230, "color": Color("e04a85"),
 		"fuel": 0, "thrust": 1.18, "turn": 1.18, "armor": 0, "magnet": 1.0},
-	{"name": "Вояджер", "description": "Топливо +6, броня +1", "price": 550, "color": Color("39ab68"),
+	{"name": "Вояджер", "description": "Топливо +6, броня +1", "price": 1650, "color": Color("39ab68"),
 		"fuel": 6, "thrust": 1.0, "turn": 1.0, "armor": 1, "magnet": 1.0},
-	{"name": "Орион", "description": "Магнит +70%, тяга +15%", "price": 700, "color": Color("4658bb"),
+	{"name": "Орион", "description": "Магнит +70%, тяга +15%", "price": 2100, "color": Color("4658bb"),
 		"fuel": 0, "thrust": 1.15, "turn": 1.0, "armor": 0, "magnet": 1.7},
-	{"name": "Гелиос", "description": "Топливо +5, тяга +25%", "price": 950, "color": Color("f5ab23"),
+	{"name": "Гелиос", "description": "Топливо +5, тяга +25%", "price": 2850, "color": Color("f5ab23"),
 		"fuel": 5, "thrust": 1.25, "turn": 1.0, "armor": 0, "magnet": 1.0}
 ]
 
 # Index zero is always available, including on profiles created before 1.11.
 var trails: Array = [
 	{"name": "Без следа", "price": 0},
-	{"name": "Иней", "price": 60},
-	{"name": "Сияние", "price": 120},
-	{"name": "Золотой", "price": 240}
+	{"name": "Иней", "price": 180},
+	{"name": "Сияние", "price": 360},
+	{"name": "Золотой", "price": 720}
 ]
 var selected_trail := 0
 var owned_trails: Array = [0]
@@ -293,10 +302,16 @@ func choose_trail(index: int) -> bool:
 	selected_trail = index
 	return _commit(previous)
 
+func has_starter_price(key: String) -> bool:
+	return STARTER_PRICES.has(key) and levels[key] <= STARTER_PRICES[key].size()
+
 func upgrade_price(key: String) -> int:
 	if not LIMITS.has(key) or levels[key] >= LIMITS[key]:
 		return -1
-	return PRICES[key] + (levels[key] - 1) * PRICE_STEP[key]
+	var step := int(levels[key]) - 1
+	if has_starter_price(key):
+		return STARTER_PRICES[key][step]
+	return 3 * (PRICES[key] + step * PRICE_STEP[key])
 
 func upgrade(key: String) -> bool:
 	var price := upgrade_price(key)
@@ -312,13 +327,21 @@ func upgrade_preview(key: String) -> String:
 		return "Максимум"
 	match key:
 		"fuel":
+			if levels.fuel == 1:
+				return "+4 к запасу топлива"
+			if levels.fuel == 2:
+				return "+2 к запасу топлива"
 			return "+1 к баку и регенерации" if (levels.fuel + 1) % 10 == 0 else "+1 к запасу топлива"
 		"engine":
-			return "+7% тяги, +2% скорости"
+			if levels.engine == 1:
+				return "+18% тяги, +5% скорости"
+			if levels.engine == 2:
+				return "+10% тяги, +3% скорости"
+			return "+4% тяги, +1% скорости"
 		"control":
-			return "Открыть повороты" if levels.control == 1 else "Поворот +0,6 рад/с"
+			return "Открыть кнопки поворота" if levels.control == 1 else "Поворот +0,6 рад/с"
 		"armor":
-			return "+1 защита от удара"
+			return "+1 к броне"
 		"magnet":
 			return "Притягивать звёзды" if levels.magnet == 1 else "+200 к радиусу"
 	return ""

@@ -50,19 +50,25 @@ func apply_loadout() -> void:
 		return
 	var profile: Dictionary = Career.ships[Career.selected]
 	var levels := Career.levels
-	var engine_factor := (1.0 + int(levels.engine) * 0.07) * float(profile.thrust)
-	rocket.max_fuel = 9 + int(levels.fuel) + int(profile.fuel)
+	# 1.11 started at 107% of the scene impulse. Reduce that launch by 20%.
+	var engine_steps := int(levels.engine) - 1
+	var thrust_gain := 0.18 * mini(engine_steps, 1) + 0.10 * clampi(engine_steps-1, 0, 1) + 0.04 * maxi(engine_steps-2, 0)
+	var limit_gain := 0.05 * mini(engine_steps, 1) + 0.03 * clampi(engine_steps-1, 0, 1) + 0.01 * maxi(engine_steps-2, 0)
+	var engine_factor := 0.856 * (1.0 + thrust_gain) * float(profile.thrust)
+	var fuel_steps := int(levels.fuel) - 1
+	rocket.max_fuel = 10 + fuel_steps + mini(fuel_steps, 1) * 3 + clampi(fuel_steps-1, 0, 1) + int(profile.fuel)
 	rocket.fuel = rocket.max_fuel
 	rocket.acceleration = rocket.base_acceleration * engine_factor
 	rocket.extra_acceleration = rocket.base_extra_acceleration * engine_factor
-	rocket.max_speed = 7000.0 * (1.0 + (int(levels.engine) - 1) * 0.02)
+	rocket.max_speed = 5950.0 * (1.0 + limit_gain)
 	rocket.fuel_regen_amount = floori(int(levels.fuel) / 10.0)
 	rocket.control_level = int(levels.control)
 	rocket.turn_factor = float(profile.turn)
 	rocket.armor = int(levels.armor) + int(profile.armor)
 	rocket.is_magnet_active = int(levels.magnet) > 1 or float(profile.magnet) > 1.0
-	var radius := (75 + 50 * (int(levels.magnet)-1)) * float(profile.magnet)
+	var radius := (95 + 50 * (int(levels.magnet)-1)) * float(profile.magnet)
 	rocket.magnet_area.scale = Vector2.ONE * radius if rocket.is_magnet_active else Vector2.ONE
+	enable_turns(true)
 	rocket.view.configure(Career.selected, levels)
 
 func _physics_process(dt: float) -> void:
@@ -102,7 +108,6 @@ func _on_thrust_applied(streak: int) -> void:
 	if rocket.click_count == 1:
 		flight_id = Career.begin_flight()
 		rocket.fuel_regen_timer.start()
-		enable_turns(true)
 		hud.launch()
 	if streak > 0:
 		hits += 1
@@ -119,9 +124,7 @@ func _on_thrust_applied(streak: int) -> void:
 	hud.update_values()
 
 func enable_turns(active: bool) -> void:
-	var show_turns: bool = active and rocket.control_level > 1 and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available())
-	for arrow in [$Camera2D/LeftButton, $Camera2D/RightButton]:
-		arrow.visible = show_turns
+	camera.show_steering(active and rocket.control_level > 1 and not rocket.is_dead)
 
 func _feedback(strength: float, msec: int) -> void:
 	if Events.shake:
@@ -204,12 +207,12 @@ func rocked_died() -> void:
 	hud.results()
 
 func set_paused(value: bool) -> void:
-	if finished or rocket.is_dead:
+	if finished or rocket.is_dead or paused == value:
 		return
 	paused = value
 	rocket.is_active = not value
 	rocket._pending_thrust = false
-	enable_turns(not value and rocket.click_count > 0)
+	enable_turns(not value)
 	get_tree().paused = value
 	hud.pause_overlay(value)
 

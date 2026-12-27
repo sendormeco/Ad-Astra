@@ -130,6 +130,12 @@ func _physics_process(delta: float) -> void:
 		if fuel > 0:
 			_apply_thrust(_tap_angle)
 	if click_count == 0:
+		# The purchased controls let the player aim before ignition, without spending fuel.
+		if control_level >= 2:
+			var steer: float = camera.steering()
+			if not is_zero_approx(steer):
+				_turn_sign = signf(steer)
+				rotation = clampf(rotation + steer * delta * 1.6, -PI / 4.0, PI / 4.0)
 		return
 
 	_rotate_ship(delta)
@@ -214,7 +220,7 @@ func _apply_thrust(angle: float) -> void:
 
 func _rotate_ship(delta: float) -> void:
 	var angle := wrapf(rotation, -PI, PI)
-	var steer := Input.get_axis("left_move", "right_move") if control_level >= 2 else 0.0
+	var steer: float = camera.steering() if control_level >= 2 else 0.0
 	var speed := SPIN_SPEED * turn_factor * lerpf(0.55, 1.0, minf(velocity.length() / max_speed, 1.0))
 	if not is_zero_approx(steer):
 		_turn_sign = signf(steer)

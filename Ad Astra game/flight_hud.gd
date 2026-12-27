@@ -17,6 +17,7 @@ var fuel_bar: Panel
 var path_bar: Panel
 var shade := ColorRect.new()
 var flash := ColorRect.new()
+const FLASH_DURATION := 2.0 / 3.0
 var _flash_time := 0.0
 var _flash_peak := 0.0
 var modal: Control
@@ -105,7 +106,7 @@ func _pause() -> void:
 	game.set_paused(not game.paused)
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_APPLICATION_PAUSED and is_inside_tree() and is_instance_valid(game) and not game.paused:
+	if what in [NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT] and is_inside_tree() and is_instance_valid(game) and not game.paused:
 		game.set_paused(true)
 
 func _back() -> void:
@@ -176,6 +177,7 @@ func popup(text: String, zone := false) -> void:
 		return
 	duration = 1.7 if zone else 1.1
 	zone_notice = duration if zone else 0.0
+	set_process(true)
 	message.text = text
 	message.modulate.a = 1.0
 
@@ -183,22 +185,25 @@ func flash_screen(strength: float) -> void:
 	if not Events.flashes:
 		return
 	_flash_peak = strength
-	_flash_time = 0.28
+	_flash_time = FLASH_DURATION
 	flash.color = Color(1,1,1,strength)
 	flash.show()
+	set_process(true)
 
 func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	if _flash_time > 0:
 		_flash_time = maxf(0, _flash_time - delta)
-		flash.color.a = _flash_peak * pow(_flash_time / 0.28, 2.0)
+		flash.color.a = _flash_peak * (_flash_time / FLASH_DURATION)
 		if _flash_time <= 0.0:
 			flash.hide()
 	if duration > 0.0:
 		duration = maxf(0.0,duration-delta)
 		zone_notice = maxf(0.0,zone_notice-delta)
 		message.modulate.a = minf(1.0,duration*3.0)
+	if duration <= 0.0 and _flash_time <= 0.0:
+		set_process(false)
 
 func _show_modal() -> void:
 	shade.show()

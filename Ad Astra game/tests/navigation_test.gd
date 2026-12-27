@@ -144,9 +144,16 @@ func _run() -> void:
 		return
 	if not _check(_button("Назад") != null, "Hangar did not open"):
 		return
+	if career.levels.fuel == 1:
+		career.stars = 8
+		if not await _click("Upgrade_fuel"):
+			return
+		if not _check(career.stars == 0 and career.levels.fuel == 2 and career.upgrade_price("fuel") == 16,
+				"Starter fuel upgrade charged incorrectly"):
+			return
 	if not await _click("Следы"):
 		return
-	career.stars = 350
+	career.stars = 830
 	if not career.owned_trails.has(3):
 		if not await _click("BuyTrail3"):
 			return

@@ -9,6 +9,10 @@ const ROCKS := [preload("res://asteroid1.tscn"), preload("res://asteroid_2.tscn"
 const GATE := preload("res://flight_gate.gd")
 const FIRST_Y := -750.0
 const SPACING := 3800.0
+const ROCK_PERIOD := 9 # 1,140 metres between rocks, always clear of the six-row gate cycle.
+const MIN_ROCK_X := 580.0 # 140 drift + 304 rotating nose + 110 rock + 26 clearance.
+const ROCK_EDGE := 295.0 # Drift, sprite radius and edge clearance.
+const ROCK_GAP := 2450.0 # Between the highest star (1,500) and the next line (3,800).
 const FLASH_TIME := 0.26
 # Layout coordinates in units of 100 world pixels. Positive Y points up the course.
 const PATTERNS := [
@@ -105,14 +109,29 @@ func _spawn_row() -> void:
 		var scale_x := margin * mirror * 100.0
 		for point in PATTERNS[pattern_for(row)]:
 			stars.append(Vector2(lane + point.x * scale_x, next_y - point.y * 100.0))
-		if next_y < -120000.0 and row % 3 == 0:
+		if row % ROCK_PERIOD == 0 and _can_place_rock(next_y - ROCK_GAP):
 			var variant := rng.randi_range(0,3) + (4 if next_y < -900000 else 0)
 			var rock = ROCKS[variant].instantiate()
-			rock.position = Vector2(-signf(lane) * rng.randf_range(250,770) * margin, next_y - 790)
+			# Keep the middle open even at the closest point of the lateral drift.
+			var side := 1.0 if lane < 0.0 else -1.0
+			var x := rng.randf_range(MIN_ROCK_X, minf(755.0, half_screen - ROCK_EDGE))
+			rock.position = Vector2(side * x, next_y - ROCK_GAP)
 			rock.direction = rng.randf_range(-1,1)
 			add_child(rock)
 	row += 1
 	next_y -= SPACING
+
+func _can_place_rock(y: float) -> bool:
+	# The camera streams ahead. Neither the record nor a preloaded row unlocks hazards.
+	var orbit: int = Career.zones[4].height
+	if game.altitude <= orbit or get_viewport_rect().size.x * 0.5 / game.camera.zoom.x < MIN_ROCK_X + ROCK_EDGE:
+		return false
+	var limit: float = game.START_Y - (orbit + 1) * game.UNITS_PER_METER
+	if game.rocket.position.y > limit or y > limit:
+		return false
+	# On a camera jump skip late spawns instead of materialising a rock in view.
+	var top: float = game.camera.position.y + game.camera.offset.y - get_viewport_rect().size.y * 0.5 / game.camera.zoom.y
+	return y < top - 240.0
 
 func _collect(rocket, dt: float) -> void:
 	var center: Vector2 = rocket.position

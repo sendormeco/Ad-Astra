@@ -268,7 +268,17 @@ func _hangar() -> void:
 		_text(buy, Rect2(38, 0, 277, 110), "Купить", 43, INK)
 		_icon(buy, STAR, Vector2(376, 55), 70)
 		_text(buy, Rect2(429, 0, 210, 110), str(model.price), 43, INK)
-	_text(page, Rect2(52, 987, 860, 79), "Улучшения всех ракет", 42, INK)
+	var discounts := false
+	for key in UPGRADES:
+		if Career.has_starter_price(key):
+			discounts = true
+			break
+	if discounts:
+		_text(page, Rect2(52, 971, 860, 66), "Улучшения всех ракет", 42, INK)
+		_text(page, Rect2(52, 1031, 860, 47), "Первые уровни со скидкой отмечены зелёным", 34, INK,
+			HORIZONTAL_ALIGNMENT_CENTER, false)
+	else:
+		_text(page, Rect2(52, 987, 860, 79), "Улучшения всех ракет", 42, INK)
 	var y := 1088
 	for key in UPGRADES:
 		_upgrade_row(key, y)
@@ -334,7 +344,11 @@ func _upgrade_row(key: String, y: int) -> void:
 	if cost < 0:
 		_text(card, Rect2(552, 11, 288, 119), "Макс.", 39, MUTED)
 	else:
-		var buy := _button(Rect2(604, y + 13, 288, 118), "", _upgrade.bind(key), 32, GOLD)
+		var starter := Career.has_starter_price(key)
+		var buy := _button(Rect2(604, y + 13, 288, 118), "", _upgrade.bind(key), 32, MINT if starter else GOLD)
+		buy.name = "Upgrade_" + key
+		if starter:
+			buy.tooltip_text = "Скидка на первые уровни"
 		_icon(buy, STAR, Vector2(61, 54), 68)
 		_text(buy, Rect2(111, 0, 154, 108), str(cost), 44, INK)
 
