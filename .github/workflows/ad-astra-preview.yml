@@ -1,0 +1,54 @@
+name: Ad Astra preview
+on:
+  push:
+    branches: [feature/rocket-combo]
+    paths: ['Ad Astra game/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /Ad Astra game/
+            !/Ad Astra game/.godot/
+            !/Ad Astra game/android/
+            /tools/
+          sparse-checkout-cone-mode: false
+      - name: Install Godot 4.3 with Android and Web templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          base=https://github.com/godotengine/godot-builds/releases/download/4.3-stable
+          for name in Godot_v4.3-stable_linux.x86_64.zip Godot_v4.3-stable_export_templates.tpz SHA512-SUMS.txt; do
+            curl -fsSL --retry 3 "$base/$name" -o "$name"
+          done
+          sha512sum -c SHA512-SUMS.txt --ignore-missing
+          unzip -q Godot_v4.3-stable_linux.x86_64.zip
+          mv Godot_v4.3-stable_linux.x86_64 godot
+          chmod +x godot
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          to="$HOME/.local/share/godot/export_templates/4.3.stable"
+          mkdir -p "$to"
+          unzip -qj Godot_v4.3-stable_export_templates.tpz 'templates/android*' 'templates/web*' 'templates/version.txt' -d "$to"
+      - name: Verify and export isolated preview
+        run: bash tools/build_preview.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ad-Astra-1.1-Android
+          path: build/Ad_Astra_1.1.0.apk
+          if-no-files-found: error
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ad-Astra-1.1-Web
+          path: build/web/
+          if-no-files-found: error
+          retention-days: 14
