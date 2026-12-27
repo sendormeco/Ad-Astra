@@ -1,4 +1,4 @@
-[gd_scene load_steps=86 format=3 uid="uid://da7tull2u71om"]
+[gd_scene load_steps=84 format=3 uid="uid://da7tull2u71om"]
 
 [ext_resource type="Script" path="res://space_race.gd" id="1_q5g6c"]
 [ext_resource type="PackedScene" uid="uid://clfghf7i4njg4" path="res://snakes.tscn" id="3_25m3a"]
@@ -72,13 +72,11 @@
 [ext_resource type="Texture2D" uid="uid://cy458eo42gfxn" path="res://button_rectangle_depth.png" id="69_l1lmq"]
 [ext_resource type="Script" path="res://upgrade_button_1.gd" id="71_kwxk3"]
 [ext_resource type="Texture2D" uid="uid://bk5nh110cophy" path="res://arrow_decorative_w.png" id="71_qu6ge"]
-[ext_resource type="Script" path="res://left_button.gd" id="72_50oat"]
 [ext_resource type="Texture2D" uid="uid://bi3kf2atwtcef" path="res://arrow_decorative_e.png" id="72_bxac3"]
 [ext_resource type="AudioStream" uid="uid://k2tbbmajwgfj" path="res://sound-effects-library-cash-register-sound.mp3" id="72_coado"]
 [ext_resource type="Texture2D" uid="uid://ck3f8nitsne61" path="res://button_square_depth.png" id="72_o0hhh"]
 [ext_resource type="AudioStream" uid="uid://dlnh5authx1es" path="res://Starlit Horizons.mp3" id="73_bj3p5"]
 [ext_resource type="Script" path="res://trail_toggle.gd" id="73_d8f5j"]
-[ext_resource type="Script" path="res://right_button.gd" id="74_6kkvq"]
 [ext_resource type="AudioStream" uid="uid://bmdcnbmdp32qt" path="res://Lost in the Stars.mp3" id="74_vxr2q"]
 
 [sub_resource type="CanvasTexture" id="CanvasTexture_1qq3g"]
@@ -800,7 +798,6 @@ position = Vector2(-602.5, 842.5)
 scale = Vector2(2.5, 2.5)
 texture_normal = ExtResource("71_qu6ge")
 action = "left_move"
-script = ExtResource("72_50oat")
 
 [node name="Area2D" type="Area2D" parent="Camera2D/LeftButton"]
 
@@ -814,7 +811,6 @@ position = Vector2(442.5, 842.5)
 scale = Vector2(2.5, 2.5)
 texture_normal = ExtResource("72_bxac3")
 action = "right_move"
-script = ExtResource("74_6kkvq")
 
 [node name="Area2D" type="Area2D" parent="Camera2D/RightButton"]
 
@@ -823,15 +819,17 @@ position = Vector2(30.4, 32)
 shape = SubResource("RectangleShape2D_1i8al")
 
 [node name="combo_label" type="Label" parent="Camera2D"]
-offset_left = -240.0
-offset_top = -1139.0
-offset_right = 513.0
-offset_bottom = -839.0
-theme_override_colors/font_shadow_color = Color(0, 0, 0, 1)
-theme_override_colors/font_outline_color = Color(0, 0, 0, 1)
+offset_left = -490.0
+offset_top = -1040.0
+offset_right = 490.0
+offset_bottom = -895.0
+mouse_filter = 2
+theme_override_colors/font_shadow_color = Color(0.06, 0.16, 0.27, 0.6)
 theme_override_fonts/font = ExtResource("65_q0o5v")
-theme_override_font_sizes/font_size = 300
-text = "X2"
+theme_override_font_sizes/font_size = 60
+horizontal_alignment = 1
+vertical_alignment = 1
+text = "Нажми для старта"
 script = ExtResource("61_m81wu")
 
 [node name="ColorRect2" type="ColorRect" parent="Camera2D" node_paths=PackedStringArray("camera")]
@@ -855,46 +853,57 @@ camera = NodePath("..")
 [node name="stars" type="Label" parent="Camera2D/RestartMenu"]
 layout_mode = 0
 offset_left = 23.0
-offset_top = 191.0
+offset_top = 173.0
 offset_right = 734.0
-offset_bottom = 242.0
+offset_bottom = 218.0
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("65_q0o5v")
-theme_override_font_sizes/font_size = 50
+theme_override_font_sizes/font_size = 42
 text = "123"
 
 [node name="score" type="Label" parent="Camera2D/RestartMenu"]
 layout_mode = 0
 offset_left = 23.0
-offset_top = 251.0
+offset_top = 219.0
 offset_right = 734.0
-offset_bottom = 302.0
+offset_bottom = 264.0
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("65_q0o5v")
-theme_override_font_sizes/font_size = 50
+theme_override_font_sizes/font_size = 42
 text = "123"
 
 [node name="high_score" type="Label" parent="Camera2D/RestartMenu"]
 layout_mode = 0
 offset_left = 23.0
-offset_top = 311.0
+offset_top = 265.0
 offset_right = 730.0
-offset_bottom = 362.0
+offset_bottom = 310.0
 theme_override_colors/font_color = Color(0, 0, 0, 1)
 theme_override_fonts/font = ExtResource("65_q0o5v")
-theme_override_font_sizes/font_size = 50
+theme_override_font_sizes/font_size = 42
 text = "123"
 
 [node name="achivement_label" type="Label" parent="Camera2D/RestartMenu"]
 layout_mode = 0
 offset_left = 60.0
-offset_top = 138.0
+offset_top = 126.0
 offset_right = 771.0
-offset_bottom = 189.0
+offset_bottom = 171.0
 theme_override_colors/font_color = Color(0, 0.89, 0.326333, 1)
 theme_override_fonts/font = ExtResource("65_q0o5v")
-theme_override_font_sizes/font_size = 50
+theme_override_font_sizes/font_size = 42
 text = "123"
+
+[node name="BestCombo" type="Label" parent="Camera2D/RestartMenu"]
+layout_mode = 0
+offset_left = 23.0
+offset_top = 311.0
+offset_right = 738.0
+offset_bottom = 357.0
+theme_override_colors/font_color = Color(0.015, 0.35, 0.29, 1)
+theme_override_fonts/font = ExtResource("65_q0o5v")
+theme_override_font_sizes/font_size = 42
+text = "Лучшая серия  x0"
 
 [node name="AudioStreamPlayer2" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("72_coado")

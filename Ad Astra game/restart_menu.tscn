@@ -155,14 +155,14 @@ color = Color(0.588235, 0.588235, 0.639216, 1)
 [node name="Sprite2D" type="Label" parent="."]
 modulate = Color(0, 0, 0, 1)
 layout_mode = 0
-offset_left = 52.0
-offset_top = 51.0
-offset_right = 744.0
-offset_bottom = 188.0
+offset_left = 18.0
+offset_top = 48.0
+offset_right = 750.0
+offset_bottom = 120.0
 theme_override_fonts/font = ExtResource("9_bjhnx")
-theme_override_font_sizes/font_size = 100
-text = "Game over
-"
+theme_override_font_sizes/font_size = 64
+text = "Итоги полёта"
+horizontal_alignment = 1
 
 [connection signal="pressed" from="restart_button" to="restart_button" method="_on_pressed"]
 [connection signal="pressed" from="exit_button" to="exit_button" method="_on_pressed"]

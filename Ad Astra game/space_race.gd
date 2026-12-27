@@ -1,6 +1,6 @@
 extends Node2D  # Корневой узел вашей главной сцены
 
-@onready var fade_rect = $FadeRect
+var fade_rect: ColorRect
 @onready var secret_audio1 = $AudioStreamPlayer4
 @onready var starting_audio = $AudioStreamPlayer
 @onready var cash_audio = $AudioStreamPlayer2
@@ -62,24 +62,16 @@ var music_changed = false
 var reached_space = false
 var reached_outer_space = false
 var reached_moon = false
-var _android_initialized := false
 
 func _ready():
 	_create_fade_rect()
 	var fade_in = create_tween()
 	fade_in.tween_property(fade_rect, "modulate:a", 0.0, fade_duration)
-	fade_in.tween_callback(_remove_fade_rect)  # Удаляем после завершения
-	if OS.get_name() == "Android":
-		# Первая инициализация
-		_fix_android_viewport()
-		
-		# Дублирующий фикс через 0.5 сек
-		await get_tree().create_timer(0.05).timeout
-		_fix_android_viewport()
-	# Создаем ColorRect динамически
-
-	
-	# Запускаем эффект появления
+	fade_in.tween_callback(_remove_fade_rect)
+	rocket.thrust_applied.connect(_on_thrust_applied)
+	# Фон и земля не должны перехватывать касания.
+	$TextureRect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	$TextureRect2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	stars_collected_today = 0
 	Input.set_custom_mouse_cursor(custom_cursor_texture)
@@ -103,7 +95,6 @@ func _physics_process(delta):
 	update_fuel_label()
 	update_stars_label()
 	update_high_score()
-	update_combo_label()
 	score_label.text = str(score)
 	high_score_label.text = "РК " + str(high_score)
 	restart_high_score_label.text = "РЕКОРД " + str(high_score)
@@ -151,7 +142,6 @@ func update_high_score():
 		high_score = score
 
 func on_reload_button():
-	rocket.is_active = true
 	Engine.time_scale = 1
 	restart_scene()
 
@@ -162,40 +152,18 @@ func restart_scene():
 	reset_upgrades()
 	get_tree().reload_current_scene()
 
-func update_combo_label():
-	combo_label.text = "X" + str(rocket.current_acceleration_multiplier - 1)
+func _on_thrust_applied(streak: int) -> void:
+	if rocket.click_count == 1:
+		# Убираем магазин с пути, чтобы он не перекрывал область управления.
+		for button in [$fuel_upgrade_button, $magnet_upgrade_button, $engine_upgrade_button,
+				$control_upgrade_button, $armor_upgrade_button, $TrailToggle]:
+			button.hide()
+		var steer_enabled := control_upgrades > 1 and (OS.has_feature("mobile") or DisplayServer.is_touchscreen_available())
+		$Camera2D/LeftButton.visible = steer_enabled
+		$Camera2D/RightButton.visible = steer_enabled
+	combo_label.show_streak(streak)
+	update_fuel_label()
 
-	var multiplier = rocket.current_acceleration_multiplier - 1
-	var color: Color
-	var current_multiplier = 0
-	if multiplier == 0:
-		current_multiplier = 0
-	
-	if multiplier > 1 and multiplier - current_multiplier >= 1:
-		combo_label.visible = true
-		combo_label.modulate.a = 1
-		current_multiplier = multiplier
-		combo_label.text = "X" + str(multiplier)
-	else:
-		combo_label.visible = false  # Скрываем label, если множитель 1 или меньше
-	# Интерполяция цветов
-	if multiplier < 2:
-		color = Color(0, 1, 0)  # Зелёный
-	elif multiplier > 12:
-		color = Color(0.5, 0, 1)  # Фиолетовый
-	else:
-		var t = (multiplier - 2) / 10.0  # Нормализация для плавного перехода
-		if t <= 0.25:
-			color = Color(0, 1, 0).lerp(Color(1, 1, 0), t * 4)  # Зелёный к жёлтому
-		elif t <= 0.5:
-			color = Color(1, 1, 0).lerp(Color(1, 0, 0), (t - 0.25) * 4)  # Жёлтый к красному
-		elif t <= 0.75:
-			color = Color(1, 0, 0).lerp(Color(1, 0, 1), (t - 0.5) * 4)  # Красный к розовому
-		else:
-			color = Color(1, 0, 1).lerp(Color(0.5, 0, 1), (t - 0.75) * 4)  # Розовый к фиолетовому
-
-	combo_label.modulate = color  # Устанавливаем цвет текста
-	
 
 func save_high_score():
 	var config = ConfigFile.new()
@@ -224,6 +192,10 @@ func load_stars_collected():
 		stars_collected = 0
 
 func rocked_died():
+	$Camera2D/LeftButton.hide()
+	$Camera2D/RightButton.hide()
+	combo_label.hide()
+	$Camera2D/RestartMenu/BestCombo.text = "Лучшая серия  x%d" % rocket.best_combo
 	var current_score = score  # Предполагаем, что счёт хранится в Global
 	if RecordsManager.is_new_record(current_score):
 		RecordsManager.add_record(current_score)
@@ -345,18 +317,17 @@ func reset_upgrades():
 	armor_upgrades = 1
 	
 func rocket_load_upgrade_config():
-	rocket.max_fuel = 10 + (fuel_upgrades - 1) * 1
+	var engine_factor := 1.0 + engine_upgrades * 0.07
+	rocket.max_fuel = 10 + (fuel_upgrades - 1)
 	rocket.fuel = rocket.max_fuel
-	rocket.acceleration += engine_upgrades * 0.07 * rocket.acceleration
-	rocket.extra_acceleration += engine_upgrades * 0.07 * rocket.extra_acceleration
-	rocket.fuel_regen_amount += (fuel_upgrades / 10)
-	rocket.control_multiplier = 0.2 * control_upgrades
-	rocket.control_friction -= 0.00003 * control_upgrades
+	rocket.acceleration = rocket.base_acceleration * engine_factor
+	rocket.extra_acceleration = rocket.base_extra_acceleration * engine_factor
+	rocket.fuel_regen_amount = floori(fuel_upgrades / 10.0)
+	rocket.control_level = control_upgrades
 	rocket.armor = armor_upgrades
-	if magnet_upgrades > 1:
-		rocket.is_magnet_active = true
-		rocket.magnet_area.scale = Vector2(75 + 50 * (magnet_upgrades -1), 75 + 50 * (magnet_upgrades - 1))
-	
+	rocket.is_magnet_active = magnet_upgrades > 1
+	rocket.magnet_area.scale = Vector2.ONE * (75 + 50 * (magnet_upgrades - 1)) if rocket.is_magnet_active else Vector2.ONE
+
 
 func set_upgrade_prices():
 	fuel_upgrade_price = fuel_upgrades * 2 * initial_fuel_upgrade_price
@@ -379,77 +350,26 @@ func change_music():
 
 func update_achivement_label():
 	if reached_moon:
-		achivement_label.text = "You reached moon!"
+		achivement_label.text = "Луна достигнута!"
 		achivement_label.visible = true
 	elif reached_outer_space:
-		achivement_label.text = "Far space reached!"
+		achivement_label.text = "Дальний космос!"
 		achivement_label.visible = true
 	elif reached_space:
-		achivement_label.text = "You reached space"
+		achivement_label.text = "Выход в космос!"
 		achivement_label.visible = true
 	else:
 		achivement_label.visible = false
 		
-func _fix_android_viewport():
-	if _android_initialized: return
-	
-	# 1. Получаем реальные размеры с учетом системных панелей
-	var display := DisplayServer.screen_get_size()
-	var safe_area := DisplayServer.get_display_safe_area()
-	
-	# 2. Принудительно обновляем Viewport
-	var viewport := get_viewport()
-	viewport.size = display
-	
-	# 3. Специальный фикс для Godot 4+
-	viewport.disable_render_target()
-	viewport.enable_render_target()
-	
-	# 4. Корректируем камеру
-	if viewport.get_camera_2d():
-		viewport.get_camera_2d().reset_smoothing()
-	
-	# 5. Настраиваем фон
-	$Background.scale = Vector2(
-		safe_area.size.x / $Background.texture.get_width(),
-		(safe_area.size.y * 1.4) / $Background.texture.get_height()
-	)
-	$Background.position = Vector2(0, -safe_area.size.y * 0.35)
-	
-	_android_initialized = true
-	print("Android viewport fixed")
-func _on_restart_game():
-	# При перезапуске сбрасываем флаг
-	_android_initialized = false
-	if OS.get_name() == "Android":
-		await get_tree().create_timer(0.1).timeout
-		_fix_android_viewport()
-
 func _create_fade_rect():
-	# Создаем ColorRect
 	fade_rect = ColorRect.new()
 	fade_rect.color = Color.BLACK
 	fade_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	
-	# Для CanvasLayer или Control
-	if get_class() == "CanvasLayer" or get_class() == "Control":
-		fade_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	# Для Node2D
-	else:
-		var viewport_size = get_viewport().get_visible_rect().size
-		fade_rect.position = -viewport_size
-		fade_rect.size = viewport_size * 2.0  # С запасом
-	
+	var view_size := get_viewport_rect().size / camera.zoom / camera.scale
+	fade_rect.position = camera.offset / camera.scale - view_size * 0.5
+	fade_rect.size = view_size
 	camera.add_child(fade_rect)
-	
-	# Перемещаем на верхний слой
-	if get_class() == "CanvasLayer":
-		fade_rect.z_index = 999  # Максимальный приоритет
-	else:
-		move_child(fade_rect, get_child_count() - 1)
-	
-	# Важно: перемещаем на самый верх
-	move_child(fade_rect, get_child_count() - 1)
+
 
 func _remove_fade_rect():
 	if is_instance_valid(fade_rect):
