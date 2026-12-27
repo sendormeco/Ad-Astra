@@ -2,7 +2,7 @@ name: Ad Astra preview
 on:
   push:
     branches: [feature/rocket-combo]
-    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/check_android.sh', 'tools/build_windows.ps1', 'tools/sign_android.ps1', 'tools/ANDROID.md', '.github/workflows/ad-astra-preview.yml']
+    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/check_android.sh', 'tools/check_frame.py', 'tools/build_windows.ps1', 'tools/sign_android.ps1', 'tools/ANDROID.md', '.github/workflows/ad-astra-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read

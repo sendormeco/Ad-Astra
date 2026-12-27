@@ -32,6 +32,7 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell wm size 720x1600
 adb shell wm density 280
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb shell settings put global window_animation_scale 0
 adb shell settings put global transition_animation_scale 0
 adb shell settings put global animator_duration_scale 0
@@ -47,22 +48,33 @@ echo "Installing $apk"
 adb install -r -t "$apk"
 adb logcat -c
 adb shell monkey -p "$app" -c android.intent.category.LAUNCHER 1
-sleep 12
+sleep 5
 pid="$(adb shell pidof -s "$app" || true)"
+# Require the actual game colours in distinct parts of the display. A static
+# system message or a black frame must not count as a successful launch.
 capture() {
-  if [[ -z "$pid" || "$(adb shell pidof -s "$app" || true)" != "$pid" ]]; then
-    adb logcat -d | grep -Ei 'Godot|FATAL EXCEPTION|AndroidRuntime|Fatal signal' | tail -65
-    exit 1
-  fi
-  adb exec-out screencap -p > "build/screens/$1.png"
-  test "$(stat -c %s "build/screens/$1.png")" -gt 12000
+  local file="build/screens/$1.png"
+  for attempt in {1..18}; do
+    if [[ -z "$pid" || "$(adb shell pidof -s "$app" || true)" != "$pid" ]]; then break; fi
+    if adb exec-out screencap | python3 tools/check_frame.py "$1"; then
+      adb exec-out screencap -p > "$file"
+      echo "Verified $1"
+      return 0
+    fi
+    # Some emulator images still show Android's one-time fullscreen notice.
+    if [[ $1 == 11_* && $attempt == 3 ]]; then adb shell input tap 616 332; fi
+    sleep 2
+  done
+  adb exec-out screencap -p > "$file"
+  adb logcat -d | grep -Ei 'Godot|FATAL EXCEPTION|AndroidRuntime|Fatal signal|libEGL|vulkan' | tail -65 || true
+  return 1
 }
 capture 11_Android_Home
 adb shell input tap 360 1070
-sleep 4
+sleep 1
 capture 12_Android_Launch
 adb shell input tap 360 800
-sleep 2
+sleep 1
 capture 13_Android_Flight
 adb logcat -d --pid="$pid" > "$RUNNER_TEMP/game-log.txt"
 if grep -E 'SCRIPT ERROR:|SHADER ERROR:|FATAL EXCEPTION|Failed to load (scene|script|resource)' "$RUNNER_TEMP/game-log.txt"; then exit 1; fi

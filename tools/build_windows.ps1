@@ -114,9 +114,20 @@ export/windows/rcedit = "$rcPath"
     $lines | Where-Object { $_ -notmatch '^(YandexSDK=|enabled=.*godot-yandex-games-sdk)' } |
         Set-Content -LiteralPath $config -Encoding utf8NoBOM
 
-    $export = Join-Path $temp $name
     Invoke-GodotProcess -Exe $editor -Directory $project -Step 'import' -Seconds 240 -Arguments @('--path', $project, '--import')
-    Invoke-GodotProcess -Exe $editor -Directory $project -Step 'export' -Seconds 240 -Arguments @('--path', $project, '--export-release', 'Windows Desktop', $export)
+    # A transient file lock can prevent Godot from renaming its temporary PCK.
+    # Retry only the export, then run all binary checks on the finished output.
+    for ($attempt = 1; $attempt -le 3; $attempt++) {
+        $export = Join-Path $temp "attempt-$attempt.exe"
+        try {
+            Invoke-GodotProcess -Exe $editor -Directory $project -Step 'export' -Seconds 240 -Arguments @('--path', $project, '--export-release', 'Windows Desktop', $export)
+            break
+        } catch {
+            if ($attempt -eq 3) { throw }
+            Write-Warning "Export attempt $attempt failed. Retrying in a new file."
+            Start-Sleep -Seconds (3 * $attempt)
+        }
+    }
 
     # Smoke-test only the executable, without a project tree, external PCK or helper DLLs.
     $exe = Join-Path $standalone $name
