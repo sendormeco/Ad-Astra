@@ -106,6 +106,31 @@ func _run() -> void:
 	while not _at(MENU):
 		await process_frame
 	var initial: int = root.get_node("Career").flights
+	var career = root.get_node("Career")
+	var events = root.get_node("Events")
+	var music := AudioServer.get_bus_index("Music")
+	if not _check(music >= 0 and is_equal_approx(AudioServer.get_bus_volume_db(music),-3.0),
+			"Expected a 3 dB music trim"):
+		return
+	var key := _button("Ангар")
+	var origin := key.position
+	key.button_down.emit()
+	await process_frame
+	if not _check(key.scale.x < 1 and key.position.y > origin.y and events._click.stream.get_length() > 0.0,
+			"Button did not depress or click"):
+		return
+	key.button_up.emit()
+	await create_timer(0.23).timeout
+	if not _check(key.position.is_equal_approx(origin) and key.scale.is_equal_approx(Vector2.ONE),
+			"Button did not return to neutral"):
+		return
+	if career.selected_trail == 0:
+		if not await _click("Настройки") or not await _click("TrailShop") or not await _click("Назад"):
+			return
+		if not _check(_at("res://settings.tscn"), "Settings shop route lost its return path"):
+			return
+		if not await _click("Готово"):
+			return
 	for entry_button in ["Задания", "Награды", "Рекорды", "Настройки", "Обучение"]:
 		if not await _click(entry_button):
 			return
@@ -119,11 +144,27 @@ func _run() -> void:
 		return
 	if not _check(_button("Назад") != null, "Hangar did not open"):
 		return
+	if not await _click("Следы"):
+		return
+	career.stars = 350
+	if not career.owned_trails.has(3):
+		if not await _click("BuyTrail3"):
+			return
+		if not _check(career.stars == 110 and career.selected_trail == 3, "Gold trail purchase failed"):
+			return
+	if not await _click("Назад"):
+		return
 	current_scene.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 	await process_frame
 	if not _check(_button("Ангар") != null, "Android back did not restore home"):
 		return
 	if not await _click("Ангар") or not await _launch():
+		return
+	for i in 15:
+		await physics_frame
+	var trail = current_scene.rocket.get_node("Trail")
+	if not _check(trail.visible and trail._kind == 3 and trail._history.size() in range(2,14),
+			"Gold trail not drawn after purchase"):
 		return
 	if not await _click("Pause"):
 		return

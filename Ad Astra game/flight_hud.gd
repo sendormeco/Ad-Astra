@@ -16,6 +16,9 @@ var armor: Label
 var fuel_bar: Panel
 var path_bar: Panel
 var shade := ColorRect.new()
+var flash := ColorRect.new()
+var _flash_time := 0.0
+var _flash_peak := 0.0
 var modal: Control
 var tip: Panel
 var pop: Tween
@@ -33,6 +36,11 @@ func bind_game(race: Node) -> void:
 	sky.free()
 	page.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	page.size = CANVAS
+	flash.name = "HitFlash"
+	flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(flash)
+	flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	flash.hide()
 	add_child(page)
 	_layout()
 	get_viewport().size_changed.connect(_layout)
@@ -66,7 +74,7 @@ func bind_game(race: Node) -> void:
 		_outline(item)
 	tip = panel(page,Rect2(75,754,814,173),PAPER,42)
 	label(tip,Rect2(15,9,784,83),"Нажми для старта",53,INK)
-	label(tip,Rect2(15,88,784,60),"Лови нос ракеты в зелёной дуге",38,MUTED,HORIZONTAL_ALIGNMENT_CENTER,false)
+	label(tip,Rect2(15,88,784,60),"Жми, когда нос ракеты смотрит вверх",38,MUTED,HORIZONTAL_ALIGNMENT_CENTER,false)
 	var bottom := panel(page,Rect2(218,1942,528,185),INK,45,5)
 	fuel = label(bottom,Rect2(10,9,508,66),"",36,PAPER)
 	panel(bottom,Rect2(35,86,458,28),Color("375a7a"),14,0)
@@ -114,7 +122,9 @@ func update_values() -> void:
 	var r = game.rocket
 	var i: int = game.zone
 	route.text = "%s   %d м" % [Career.zones[i].name,game.altitude]
-	route.add_theme_font_size_override("font_size", 33 if route.text.length() > 19 else 40)
+	var route_size := 33 if route.text.length() > 19 else 40
+	if route.get_theme_font_size("font_size") != route_size:
+		route.add_theme_font_size_override("font_size", route_size)
 	var ratio := 1.0
 	if i + 1 < Career.zones.size():
 		var target: Dictionary = Career.zones[i+1]
@@ -127,7 +137,9 @@ func update_values() -> void:
 	count.text = str(game.pickups)
 	speed.text = "%d м/с" % roundi(r.velocity.length()/30.0)
 	score.text = "%d очк." % game.score
-	score.add_theme_font_size_override("font_size",32 if score.text.length() > 10 else 40)
+	var score_size := 32 if score.text.length() > 10 else 40
+	if score.get_theme_font_size("font_size") != score_size:
+		score.add_theme_font_size_override("font_size", score_size)
 	fuel.text = "Топливо  %d/%d" % [r.fuel, r.max_fuel]
 	fuel_bar.visible = r.fuel > 0
 	fuel_bar.size.x = maxf(12.0,458.0 * r.fuel / r.max_fuel)
@@ -167,8 +179,23 @@ func popup(text: String, zone := false) -> void:
 	message.text = text
 	message.modulate.a = 1.0
 
+func flash_screen(strength: float) -> void:
+	if not Events.flashes:
+		return
+	_flash_peak = strength
+	_flash_time = 0.28
+	flash.color = Color(1,1,1,strength)
+	flash.show()
+
 func _process(delta: float) -> void:
-	if duration > 0.0 and not get_tree().paused:
+	if get_tree().paused:
+		return
+	if _flash_time > 0:
+		_flash_time = maxf(0, _flash_time - delta)
+		flash.color.a = _flash_peak * pow(_flash_time / 0.28, 2.0)
+		if _flash_time <= 0.0:
+			flash.hide()
+	if duration > 0.0:
 		duration = maxf(0.0,duration-delta)
 		zone_notice = maxf(0.0,zone_notice-delta)
 		message.modulate.a = minf(1.0,duration*3.0)

@@ -24,7 +24,7 @@ var finished := false
 var paused := false
 var receipt: Dictionary = {}
 var _shake_left := 0.0
-var _last_display := -1
+var _hud_tick := 0
 
 func _ready() -> void:
 	Input.set_custom_mouse_cursor(CURSOR)
@@ -83,9 +83,11 @@ func _physics_process(dt: float) -> void:
 		hud.popup(Career.zones[zone].name, true)
 		if zone == 4:
 			_transition_music()
-	if _last_display != altitude or Engine.get_physics_frames() % 6 == 0:
+	# Limit text layout and reshaping to 15 Hz. Physics and input stay at 60 Hz.
+	_hud_tick += 1
+	if _hud_tick >= 4:
 		hud.update_values()
-		_last_display = altitude
+		_hud_tick = 0
 
 func _transition_music() -> void:
 	var track = $AudioStreamPlayer4 if randf() < 0.01 else $AudioStreamPlayer3
@@ -104,6 +106,8 @@ func _on_thrust_applied(streak: int) -> void:
 		hud.launch()
 	if streak > 0:
 		hits += 1
+		if rocket.click_count > 1:
+			hud.flash_screen(0.44 if rocket.perfect else 0.32)
 	if rocket.perfect:
 		perfect += 1
 	if streak > 0 and streak % 5 == 0:
@@ -127,7 +131,7 @@ func _feedback(strength: float, msec: int) -> void:
 
 func picked_up_star() -> void:
 	pickups += 1
-	hud.update_values()
+	hud.count.text = str(pickups)
 
 func ring_passed() -> void:
 	rings += 1
@@ -170,6 +174,7 @@ func _recalculate_score() -> void:
 func explode(where: Vector2) -> void:
 	# Persist before the animation, even if Android suspends the game mid-explosion.
 	_bank()
+	hud.flash_screen(0.45)
 	burst(where, Color("ffd361"))
 	_feedback(0.24,75)
 	enable_turns(false)

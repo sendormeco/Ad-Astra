@@ -11,10 +11,19 @@ func _ready() -> void:
 	var audio := panel(page, Rect2(52, 422, 860, 502))
 	_slider(audio, 34, "Музыка", "music", "MusicSlider")
 	_slider(audio, 268, "Звуки", "sounds", "SoundSlider")
-	_toggle(1010, "След ракеты", "trail", "TrailToggle")
-	_toggle(1253, "Вибрация", "vibration", "VibrationToggle")
-	_toggle(1496, "Тряска камеры", "shake", "ShakeToggle")
-	var done := button(Rect2(52, 1900, 860, 184), "Готово", GOLD, 60)
+	if Career.selected_trail != 0:
+		_toggle(973, "След ракеты", "trail", "TrailToggle")
+	else:
+		var shop := button(Rect2(52,973,860,174), "Следы в ангаре", MINT, 44)
+		shop.name = "TrailShop"
+		shop.pressed.connect(func():
+			get_tree().set_meta("open_trails",true)
+			get_tree().change_scene_to_file("res://main_menu.tscn")
+		)
+	_toggle(1185, "Вибрация", "vibration", "VibrationToggle")
+	_toggle(1397, "Тряска камеры", "shake", "ShakeToggle")
+	_toggle(1609, "Вспышки", "flashes", "FlashToggle")
+	var done := button(Rect2(52, 1890, 860, 184), "Готово", GOLD, 60)
 	done.name = "DoneButton"
 	done.pressed.connect(_back)
 
@@ -64,14 +73,14 @@ func _slider(parent: Control, y: int, title: String, key: String, node_name: Str
 		)
 
 func _toggle(y: int, title: String, key: String, node_name: String) -> void:
-	var row := button(Rect2(52, y, 860, 194), "", PAPER, 45)
+	var row := button(Rect2(52, y, 860, 174), "", PAPER, 45)
 	row.name = node_name
 	row.toggle_mode = true
 	row.button_pressed = Events.get(key)
 	row.add_theme_stylebox_override("pressed", style(PAPER, 43, 10))
 	row.add_theme_stylebox_override("hover_pressed", style(PAPER, 43, 10))
-	label(row, Rect2(45, 28, 552, 138), title, 44, INK, HORIZONTAL_ALIGNMENT_LEFT)
-	var track := panel(row, Rect2(622, 47, 190, 100), MINT, 50, 0)
+	label(row, Rect2(45, 18, 552, 138), title, 44, INK, HORIZONTAL_ALIGNMENT_LEFT)
+	var track := panel(row, Rect2(622, 37, 190, 100), MINT, 50, 0)
 	var knob := panel(track, Rect2(10, 10, 80, 80), INK, 40, 0)
 	_render_switch(track, knob, row.button_pressed)
 	row.toggled.connect(func(enabled: bool):

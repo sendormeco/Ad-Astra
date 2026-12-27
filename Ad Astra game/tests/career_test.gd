@@ -27,6 +27,47 @@ func _legacy(filename: String, section: String, entries: Dictionary) -> void:
 		cfg.set_value(section, key, entries[key])
 	_check(cfg.save(folder + filename) == OK, "Could not set up legacy fixture")
 
+func _trails(profile) -> void:
+	# Replay a 1.1.0 slot. No trail was selected before the shop existed.
+	var old_save: Dictionary = profile._snapshot()
+	old_save.erase("selected_trail")
+	old_save.erase("owned_trails")
+	var latest: String = PROFILE.SAVE_FILES[profile._revision % 2]
+	var file := FileAccess.open(folder + latest, FileAccess.WRITE)
+	file.store_string(JSON.stringify(old_save))
+	file.close()
+	profile.free()
+	profile = _open()
+	_check(profile.stars == old_save.stars and profile.selected == old_save.selected
+		and profile.flights == old_save.totals.flights, "Pre-shop save lost progress")
+	_check(profile.owned_trails == [0] and profile.selected_trail == 0, "Default trail should be off")
+	_check(profile.trails.size() >= 4 and profile.trails[3].name == "Золотой", "Missing trail options")
+	_check(not profile.choose_trail(-1) and not profile.choose_trail(profile.trails.size()), "Invalid trail ID")
+	var total := 0
+	for index in range(1, profile.trails.size()):
+		total += int(profile.trails[index].price)
+	profile.stars = total
+	for index in range(1, profile.trails.size()):
+		var before: int = profile.stars
+		_check(profile.choose_trail(index) and profile.selected_trail == index
+			and profile.stars == before - profile.trails[index].price, "Incorrect trail purchase")
+	profile.free()
+	profile = _open()
+	_check(profile.stars == 0 and profile.selected_trail == 3 and profile.owned_trails == [0,1,2,3],
+		"Trail purchases not restored")
+	_check(profile.choose_trail(0) and profile.choose_trail(2) and profile.stars == 0,
+		"Selecting owned trail should be free")
+	var bad: Dictionary = profile._snapshot()
+	bad.owned_trails = [0]
+	latest = PROFILE.SAVE_FILES[profile._revision % 2]
+	file = FileAccess.open(folder + latest, FileAccess.WRITE)
+	file.store_string(JSON.stringify(bad))
+	file.close()
+	profile.free()
+	profile = _open()
+	_check(profile.selected_trail == 0 and profile.owned_trails == [0,1,2,3], "Unowned trail accepted")
+	profile.free()
+
 func _run() -> void:
 	folder = "user://career_test_%d_%d/" % [OS.get_process_id(), Time.get_ticks_usec()]
 	if DirAccess.make_dir_absolute(folder) != OK:
@@ -45,6 +86,8 @@ func _run() -> void:
 	_check(not profile.choose_ship(9) and not profile.choose_ship(-1) and not profile.choose_ship(10),
 		"Invalid ship transaction")
 	_check(profile.choose_ship(1) and profile.stars == 0, "Purchase did not charge exact price")
+	_check(not profile.choose_trail(1) and profile.owned_trails == [0] and profile.selected_trail == 0,
+		"Insufficient funds should not unlock trails")
 	_check(profile.choose_ship(0) and profile.choose_ship(1) and profile.stars == 0, "Charged twice for ship")
 	_check(not profile.upgrade("armor") and not profile.upgrade("fuel") and not profile.upgrade("bad"),
 		"Invalid upgrade accepted")
@@ -100,7 +143,7 @@ func _run() -> void:
 	_check(profile.stars == before and profile.selected == 1 and profile.flights == 5 and profile.levels.fuel == 1,
 		"Interrupted save did not recover previous slot")
 	_check(profile.upgrade("fuel"), "Recovered profile must remain writable")
-	profile.free()
+	_trails(profile)
 	var original := ConfigFile.new()
 	_check(original.load(folder + "stars.cfg") == OK and original.get_value("Stars", "collected") == 80,
 		"Legacy save overwritten")

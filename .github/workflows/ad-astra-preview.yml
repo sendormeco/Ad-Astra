@@ -2,7 +2,7 @@ name: Ad Astra preview
 on:
   push:
     branches: [feature/rocket-combo]
-    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py']
+    paths: ['Ad Astra game/**', 'tools/build_preview.sh', 'tools/check_web.py', 'tools/build_windows.ps1', '.github/workflows/ad-astra-preview.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -15,6 +15,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          fetch-depth: 5
           sparse-checkout: |
             /Ad Astra game/
             !/Ad Astra game/.godot/
@@ -42,13 +43,13 @@ jobs:
         run: bash tools/build_preview.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Ad-Astra-1.1-Android
-          path: build/Ad_Astra_1.1.0.apk
+          name: Ad-Astra-1.11-Android
+          path: build/Ad_Astra_1.11.apk
           if-no-files-found: error
           retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
-          name: Ad-Astra-1.1-Web
+          name: Ad-Astra-1.11-Web
           path: build/web/
           if-no-files-found: error
           retention-days: 14
@@ -58,7 +59,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: Ad-Astra-1.1-Screenshots
+          name: Ad-Astra-1.11-Screenshots
           path: build/screens/
+          if-no-files-found: error
+          retention-days: 14
+
+  windows:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /Ad Astra game/
+            !/Ad Astra game/.godot/
+            !/Ad Astra game/android/
+            /tools/
+          sparse-checkout-cone-mode: false
+      - name: Build and launch standalone x64 executable
+        shell: pwsh
+        run: ./tools/build_windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ad-Astra-1.11-Windows
+          path: build/Ad_Astra_1.11.exe
           if-no-files-found: error
           retention-days: 14

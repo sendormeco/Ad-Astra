@@ -11,13 +11,13 @@ config_version=5
 [application]
 
 config/name="Ad Astra"
-config/version="1.1.0"
+config/version="1.11"
 run/main_scene="res://loading_screen.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
-run/max_fps=120
+run/max_fps=60
 boot_splash/bg_color=Color(0, 0, 0, 1)
 boot_splash/show_image=false
-config/icon="res://085be8bf-584f-4af1-8ab1-c694c8b8a92f.png"
+config/icon="res://ad_astra_icon.png"
 run/bg_color=Color(0.955963, 0.955963, 0.955963, 1)
 run/size/viewport_height=1920
 
@@ -33,9 +33,11 @@ YandexSDK="*res://addons/godot-yandex-games-sdk/yandex_sdk.gd"
 
 window/size/viewport_width=964
 window/size/viewport_height=2200
-window/size/initial_position_type=0
-window/size/no_focus=true
-window/stretch/mode="viewport"
+window/size/window_width_override=360
+window/size/window_height_override=800
+window/size/initial_position_type=1
+window/size/no_focus=false
+window/stretch/mode="canvas_items"
 window/stretch/aspect="keep_height"
 display_server/driver.android="android"
 window/handheld/orientation=1
@@ -74,5 +76,5 @@ right_move={
 renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
-anti_aliasing/quality/msaa_2d=2
+anti_aliasing/quality/msaa_2d=0
 anti_aliasing/quality/use_taa=false

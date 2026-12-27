@@ -102,12 +102,16 @@ func _run() -> void:
 	_check(rocket.fuel == fuel - 2 and rocket.combo == 2 and rocket.best_combo == 2,
 		"Touch at 358 degrees should extend the combo")
 
+	_check(game.hud.flash.visible and game.hud.flash.color.a > 0.0, "Missing full-screen flash on a hit")
+	_check(game.hud.flash.mouse_filter == Control.MOUSE_FILTER_IGNORE, "Flash blocks input")
 	rocket.rotation = PI / 2.0
+	rocket.velocity = Vector2.ZERO
 	_mouse(sky)
 	await physics_frame
 	_check(rocket.fuel == fuel - 3 and rocket.combo == 0 and rocket.best_combo == 2,
 		"Sideways thrust should end the streak and preserve its best value")
 
+	_check(rocket.velocity.x > 1.40 * rocket.acceleration / 60.0, "Miss should kick sideways")
 	rocket.fuel = 0
 	rocket.rotation = 0.0
 	_touch(sky)

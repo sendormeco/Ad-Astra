@@ -25,6 +25,12 @@ func _run() -> void:
 	current_scene._open(1)
 	current_scene._rotate_ship(-1)
 	await _shot("02_Hangar")
+	var career = root.get_node("Career")
+	career.stars = 300
+	current_scene._open(5)
+	await _shot("02_Trails")
+	current_scene._choose_trail(3)
+	await _shot("02_Owned")
 	current_scene._open(2)
 	await _shot("03_Daily")
 	current_scene._open(3)
@@ -48,14 +54,15 @@ func _run() -> void:
 		if rocket.combo >= 5:
 			break
 		await physics_frame
-	await _shot("06_Turbo", 4)
+	await _shot("06_Turbo", 6)
+	await _shot("06_Trail", 21)
 	# Exercise high-altitude art and text alignment without a several-minute flight.
-	for meters in [16500, 33000, 102000]:
+	for meters in [5350, 9600, 16500, 33000, 102000, 153000]:
 		var y: float = game.START_Y - float(meters) * game.UNITS_PER_METER
 		rocket.position.y = y
 		game.camera.position.y = y - 700
 		game.camera.max_y_position = game.camera.position.y
-		await _shot("07_Sky_%d" % meters, 5)
+		await _shot("07_Sky_%d" % meters, 8)
 	game.set_paused(true)
 	await _shot("08_Pause")
 	game.set_paused(false)

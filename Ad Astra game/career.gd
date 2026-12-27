@@ -47,6 +47,16 @@ var ships: Array = [
 		"fuel": 5, "thrust": 1.25, "turn": 1.0, "armor": 0, "magnet": 1.0}
 ]
 
+# Index zero is always available, including on profiles created before 1.11.
+var trails: Array = [
+	{"name": "Без следа", "price": 0},
+	{"name": "Иней", "price": 60},
+	{"name": "Сияние", "price": 120},
+	{"name": "Золотой", "price": 240}
+]
+var selected_trail := 0
+var owned_trails: Array = [0]
+
 # Each daily set draws one task from each column. No random seed or network needed.
 const DAILY := [
 	[["flights", "Полёты", 3, 20], ["stars", "Собери звёзды", 25, 20],
@@ -137,11 +147,14 @@ func _import_legacy() -> void:
 	_last_flight = 0
 	owned = [0]
 	selected = 0
+	owned_trails = [0]
+	selected_trail = 0
 
 func _snapshot() -> Dictionary:
 	return {
 		"version": 1, "revision": _revision, "last": _last_flight, "stars": stars,
 		"levels": levels.duplicate(), "selected": selected, "owned": owned.duplicate(),
+		"selected_trail": selected_trail, "owned_trails": owned_trails.duplicate(),
 		"date": _date, "claimed": _claimed.duplicate(),
 		"totals": _totals.duplicate(), "today": _today.duplicate()
 	}
@@ -175,6 +188,16 @@ func _read_slot(path: String) -> Dictionary:
 			return {}
 	if not state.owned.has(0.0) or not state.owned.has(state.selected):
 		return {}
+	if not state.has("owned_trails") and not state.has("selected_trail"):
+		state.owned_trails = [0.0]
+		state.selected_trail = 0.0
+	if not state.get("owned_trails") is Array or not _valid_count(state.get("selected_trail")):
+		return {}
+	for index in state.owned_trails:
+		if not _valid_count(index) or index >= trails.size():
+			return {}
+	if not state.owned_trails.has(0.0) or not state.owned_trails.has(state.selected_trail):
+		return {}
 	return state
 
 func _valid_count(value: Variant) -> bool:
@@ -188,6 +211,10 @@ func _restore(state: Dictionary) -> void:
 	owned = []
 	for index in state.owned:
 		owned.append(int(index))
+	selected_trail = int(state.selected_trail)
+	owned_trails = []
+	for index in state.owned_trails:
+		owned_trails.append(int(index))
 	for key in LIMITS:
 		levels[key] = int(state.levels[key])
 	_date = state.date
@@ -249,6 +276,21 @@ func choose_ship(index: int) -> bool:
 		stars -= ships[index].price
 		owned.append(index)
 	selected = index
+	return _commit(previous)
+
+func choose_trail(index: int) -> bool:
+	if index < 0 or index >= trails.size():
+		return false
+	if selected_trail == index:
+		return true
+	var previous := _snapshot()
+	if not owned_trails.has(index):
+		var price: int = trails[index].price
+		if stars < price:
+			return false
+		stars -= price
+		owned_trails.append(index)
+	selected_trail = index
 	return _commit(previous)
 
 func upgrade_price(key: String) -> int:

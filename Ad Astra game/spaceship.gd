@@ -51,7 +51,6 @@ var _combo_armed := true
 var _pending_thrust := false
 var _tap_angle := 0.0
 var _pulse := 0.0
-var _last_hit := false
 var perfect := false
 var turbo_left := 0.0
 var ring_left := 0.0
@@ -73,11 +72,10 @@ func _ready() -> void:
 	add_child(view)
 	view.configure(Career.selected, Career.levels)
 	move_child(view, 1)
-	$Trace.local_coords = false
-	$Trace.color = Color("fff3b7")
-	var ramp := Gradient.new()
-	ramp.colors = PackedColorArray([Color.WHITE, Color(1,1,1,0)])
-	$Trace.color_ramp = ramp
+	var trail := preload("res://trail_view.gd").new()
+	trail.name = "Trail"
+	add_child(trail)
+	trail.follow(self)
 	sprite_timer.one_shot = true
 	sprite_timer.wait_time = 0.2
 	sprite_timer.timeout.connect(hide_sprites)
@@ -87,8 +85,6 @@ func _ready() -> void:
 	fuel_regen_timer.timeout.connect(_on_fuel_regen_timeout)
 	add_child(fuel_regen_timer)
 	fuel_regen_timer.start()
-	$Trace.emitting = false
-	Events.trail_setting_changed.connect(_update_trail)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if not is_active or is_dead or fuel <= 0 or Engine.time_scale <= 0 or _pending_thrust:
@@ -140,11 +136,10 @@ func _physics_process(delta: float) -> void:
 	velocity = velocity.limit_length(speed_limit())
 	velocity = velocity.move_toward(Vector2.ZERO, friction * delta)
 	velocity.x = move_toward(velocity.x, 0.0, x_friction * delta)
-	move_and_slide()
+	# All pickups and hazards are sensors. There are no solid bodies to slide on.
+	position += velocity * delta
 	if absf(position.x) > screen_width:
 		position.x = wrapf(position.x, -screen_width, screen_width)
-	$Trace.emitting = Events.trail and velocity.length_squared() > 90000
-	$Trace.color = Color("7bf7ff") if turbo_left > 0.0 else Color("fff5c3")
 	view.modulate.a = 0.52 if invulnerable > 0 and sin(invulnerable * 22.0) > 0.0 else 1.0
 	_pulse = maxf(0.0, _pulse - delta / 0.25)
 	queue_redraw()
@@ -179,7 +174,6 @@ func _apply_thrust(angle: float) -> void:
 		return
 	click_count += 1
 	fuel -= 1
-	_last_hit = in_gate
 	# The stationary launch starts a streak but precision rewards require a moving target.
 	perfect = click_count > 1 and absf(angle) <= CENTER_ANGLE
 	_pulse = 1.0
@@ -204,7 +198,11 @@ func _apply_thrust(angle: float) -> void:
 		if absf(angle) > PI / 2.0:
 			impulse *= 1.5
 		$lil_thurst.play()
-	velocity += Vector2.UP.rotated(angle) * impulse * IMPULSE_SCALE
+	var kick := Vector2.UP.rotated(angle) * impulse * IMPULSE_SCALE
+	if not in_gate:
+		# A miss pulls the ship further to the side without a stronger vertical impulse.
+		kick.x *= 1.65
+	velocity += kick
 	var flash := turbo_left <= 0.0 and ring_left <= 0.0
 	ship_sprite.visible = flash
 	ship_sprite2.visible = flash
@@ -229,7 +227,6 @@ func _rotate_ship(delta: float) -> void:
 		_combo_armed = true
 
 func _draw() -> void:
-	# Контрастная дуга остаётся над ракетой, метка следует за её носом.
 	if click_count > 0 and (fuel > 0 or _pulse > 0 or turbo_left > 0):
 		var length := 28.0 + 26.0 * velocity.length() / max_speed + _pulse * 54.0 + 7.0 * sin(_flame_time * 39)
 		var plasma := turbo_left > 0.0 or ring_left > 0.0
@@ -245,29 +242,6 @@ func _draw() -> void:
 		_draw_flame(22, length, Color("2ed8f7") if plasma else Color("ff8429"))
 		_draw_flame(13, length * 0.7, Color("b0fbff") if plasma else Color("ffea7d"))
 		_draw_flame(7, length * 0.41, Color("fffdf5"))
-	var ready := _combo_armed and fuel > 0
-	var aligned := ready and absf(wrapf(rotation, -PI, PI)) <= PERFECT_ANGLE
-	var ink := Color("102b46")
-	var mint := Color("3df6af")
-	var color := mint if ready else Color("92a6b8")
-	draw_set_transform(Vector2.ZERO, -rotation)
-	const TOP := -PI / 2.0
-	const RADIUS := 196.0
-	draw_arc(Vector2.ZERO, RADIUS, TOP - PERFECT_ANGLE, TOP + PERFECT_ANGLE, 24, ink, 21.0, true)
-	draw_arc(Vector2.ZERO, RADIUS, TOP - PERFECT_ANGLE, TOP + PERFECT_ANGLE, 24, color, 12.0, true)
-	if ready:
-		draw_arc(Vector2.ZERO, RADIUS, TOP - CENTER_ANGLE, TOP + CENTER_ANGLE, 10, Color("ffcf39"), 14.0, true)
-	for edge in [-PERFECT_ANGLE, PERFECT_ANGLE]:
-		var axis := Vector2.UP.rotated(edge)
-		draw_line(axis * 179.0, axis * 213.0, ink, 10.0, true)
-		draw_line(axis * 181.0, axis * 211.0, color, 5.0, true)
-	if _pulse > 0.0:
-		var tint := mint if _last_hit else Color("ff9c54")
-		draw_arc(Vector2.ZERO, RADIUS + (1.0 - _pulse) * 90.0, 0, TAU, 64, Color(tint, _pulse), 6.0, true)
-	draw_set_transform(Vector2.ZERO)
-	draw_colored_polygon(PackedVector2Array([Vector2(-16,-162), Vector2(0,-191), Vector2(16,-162)]), ink)
-	draw_colored_polygon(PackedVector2Array([Vector2(-9,-166), Vector2(0,-183), Vector2(9,-166)]), mint if aligned else Color.WHITE)
-
 func _draw_flame(radius: float, length: float, color: Color) -> void:
 	draw_colored_polygon(PackedVector2Array([Vector2(-radius,149),Vector2(-radius*0.86,165),
 		Vector2(0,158+length),Vector2(radius*0.86,165),Vector2(radius,149)]), color)
@@ -298,16 +272,5 @@ func die() -> void:
 	await get_tree().create_timer(0.48, false).timeout
 	game.rocked_died()
 
-func _on_area_2d_area_entered(area: Area2D) -> void:
-	if is_magnet_active and area.get_parent().is_in_group("stars"):
-		area.get_parent().magneted = true
-
-func _on_area_2d_area_exited(area: Area2D) -> void:
-	if area.get_parent().is_in_group("stars"):
-		area.get_parent().magneted = false
-
 func update_screen_bounds() -> void:
 	screen_width = get_viewport_rect().size.x * 0.5 / camera.zoom.x + 150.0
-
-func _update_trail(enabled: bool) -> void:
-	$Trace.emitting = enabled and click_count > 0

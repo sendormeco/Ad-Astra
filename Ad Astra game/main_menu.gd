@@ -2,6 +2,7 @@ extends CanvasLayer
 
 const MenuSky = preload("res://menu_sky.gd")
 const ShipView = preload("res://ship_view.gd")
+const TrailView = preload("res://trail_view.gd")
 const TITLE = preload("res://Bowler.ttf")
 const STAR = preload("res://star.png")
 const GEAR = preload("res://gear.png")
@@ -18,7 +19,7 @@ const UPGRADES := {
 	"fuel": "Бак", "engine": "Двигатель", "control": "Руль",
 	"armor": "Броня", "magnet": "Магнит"
 }
-enum Page { HOME, HANGAR, DAILY, AWARDS, RECORDS }
+enum Page { HOME, HANGAR, DAILY, AWARDS, RECORDS, TRAILS }
 
 var sky := MenuSky.new()
 var page: Control
@@ -28,6 +29,7 @@ var task_page := 0
 var toast: Panel
 var last_day: String
 var _quit_on_back := true
+var _trails_from_settings := false
 
 
 func _ready() -> void:
@@ -35,7 +37,11 @@ func _ready() -> void:
 	add_child(sky)
 	get_viewport().size_changed.connect(_resize)
 	var tree := get_tree()
-	if tree.get_meta("open_hangar", false):
+	if tree.get_meta("open_trails", false):
+		tree.remove_meta("open_trails")
+		_trails_from_settings = true
+		_open(Page.TRAILS)
+	elif tree.get_meta("open_hangar", false):
 		tree.remove_meta("open_hangar")
 		_open(Page.HANGAR)
 	else:
@@ -92,11 +98,13 @@ func _refresh() -> void:
 		_wallet(52)
 		_home()
 		return
-	_button(Rect2(52, 70, 260, 126), "Назад", _open.bind(Page.HOME), 40)
+	_button(Rect2(52, 70, 260, 126), "Назад", _back, 40)
 	_wallet(602)
 	match screen:
 		Page.HANGAR:
 			_hangar()
+		Page.TRAILS:
+			_trails()
 		Page.DAILY, Page.AWARDS:
 			_missions(screen == Page.DAILY)
 		Page.RECORDS:
@@ -109,13 +117,23 @@ func _exit_tree() -> void:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and screen != Page.HOME:
+		_back()
+
+
+func _back() -> void:
+	if screen == Page.TRAILS:
+		if _trails_from_settings:
+			_visit("res://settings.tscn")
+		else:
+			_open(Page.HANGAR)
+	else:
 		_open(Page.HOME)
 
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("ui_cancel") and screen != Page.HOME:
 		get_viewport().set_input_as_handled()
-		_open(Page.HOME)
+		_back()
 	elif screen == Page.HANGAR:
 		if event.is_action_pressed("ui_left"):
 			_rotate_ship(-1)
@@ -135,7 +153,7 @@ func _home() -> void:
 	logo.add_theme_constant_override("shadow_offset_y", 11)
 	logo.add_theme_color_override("font_outline_color", PAPER)
 	logo.add_theme_constant_override("outline_size", 11)
-	_rocket(798, 1.57, 0.17)
+	_rocket(798, 1.57, 0.0)
 	_route(1142)
 	_launch(1374, 195)
 	_button(Rect2(52, 1624, 414, 148), "Ангар", _open.bind(Page.HANGAR), 54)
@@ -185,11 +203,15 @@ func _rocket(y: int, magnification: float, tilt: float) -> void:
 	rocket.scale = Vector2.ONE * magnification
 	rocket.position = Vector2(482, y)
 	rocket.rotation = tilt
+	# Swing symmetrically around vertical, also on the first frame.
+	var swing := rocket.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+	var amplitude := 0.16 if screen == Page.HOME else 0.027
+	swing.tween_property(rocket, "rotation", tilt + amplitude, 0.95).set_ease(Tween.EASE_OUT)
+	swing.tween_property(rocket, "rotation", tilt - amplitude, 1.9).set_ease(Tween.EASE_IN_OUT)
+	swing.tween_property(rocket, "rotation", tilt, 0.95).set_ease(Tween.EASE_IN)
 	var bob := rocket.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	bob.tween_property(rocket, "position:y", y - 22, 1.6)
-	bob.parallel().tween_property(rocket, "rotation", tilt - 0.055, 1.6)
 	bob.tween_property(rocket, "position:y", y, 1.6)
-	bob.parallel().tween_property(rocket, "rotation", tilt, 1.6)
 
 
 func _exhaust(rocket: Node2D) -> void:
@@ -227,6 +249,7 @@ func _route(y: int) -> void:
 
 
 func _hangar() -> void:
+	_button(Rect2(335, 70, 244, 126), "Следы", _open.bind(Page.TRAILS), 39, MINT)
 	var model: Dictionary = Career.ships[ship_index]
 	_text(page, Rect2(50, 223, 864, 98), model.name, 66, INK)
 	_text(page, Rect2(62, 326, 840, 68), model.description, 38, INK)
@@ -251,6 +274,55 @@ func _hangar() -> void:
 		_upgrade_row(key, y)
 		y += 169
 	_launch(1967, 152)
+
+
+func _trails() -> void:
+	_text(page, Rect2(52, 244, 860, 110), "След ракеты", 74, INK)
+	_text(page, Rect2(52, 354, 860, 76), "Одна покупка для всех ракет", 42, MUTED, HORIZONTAL_ALIGNMENT_CENTER, false)
+	for index in Career.trails.size():
+		_trail_card(index, 493 + index * 342)
+	_launch(1910, 170)
+
+
+func _trail_card(index: int, y: int) -> void:
+	var item: Dictionary = Career.trails[index]
+	var card := _panel(page, Rect2(52, y, 860, 302), PAPER, 45)
+	_text(card, Rect2(32, 24, 440, 68), item.name, 45, INK, HORIZONTAL_ALIGNMENT_LEFT)
+	var night := _panel(card, Rect2(30, 106, 465, 165), INK, 37)
+	if index != 0:
+		var trail := TrailView.new()
+		night.add_child(trail)
+		trail.position = Vector2(314, 82)
+		trail.scale = Vector2.ONE * 0.30
+		trail.preview(index)
+	var model := ShipView.new()
+	night.add_child(model)
+	model.configure(Career.selected, Career.levels)
+	model.position = Vector2(378, 82)
+	model.scale = Vector2.ONE * 0.44
+	model.rotation = PI / 2.0
+	var active: int = Career.selected_trail if Events.trail else 0
+	if active == index:
+		var equipped := _panel(card, Rect2(523, 106, 309, 165), MINT, 44)
+		_text(equipped, Rect2(0, 0, 309, 165), "Выбрано", 39, INK)
+	elif index in Career.owned_trails:
+		_button(Rect2(575, y + 106, 309, 165), "Выбрать", _choose_trail.bind(index), 39, MINT)
+	else:
+		var buy := _button(Rect2(575, y + 106, 309, 165), "", _choose_trail.bind(index), 38, GOLD)
+		buy.name = "BuyTrail%d" % index
+		_text(buy, Rect2(0, 8, 309, 67), "Купить", 39, INK)
+		_icon(buy, STAR, Vector2(95, 109), 60)
+		_text(buy, Rect2(125, 75, 120, 67), str(item.price), 41, INK)
+
+
+func _choose_trail(index: int) -> void:
+	if not Career.choose_trail(index):
+		_shortfall(0 if index in Career.owned_trails else Career.trails[index].price)
+		return
+	if index > 0 and not Events.trail:
+		Events.trail = true
+		Events.save_settings()
+	_refresh()
 
 
 func _upgrade_row(key: String, y: int) -> void:
@@ -468,8 +540,6 @@ func _button(box: Rect2, caption: String, action: Callable, point := 40, tint :=
 	hover.bg_color = tint.lightened(0.18)
 	button.add_theme_stylebox_override("hover", hover)
 	button.add_theme_stylebox_override("pressed", _style(tint.darkened(0.04), radius, 5))
-	button.button_down.connect(func(): button.scale = Vector2.ONE * 0.96)
-	button.button_up.connect(func(): button.scale = Vector2.ONE)
 	button.pressed.connect(action)
 	page.add_child(button)
 	if not caption.is_empty():
