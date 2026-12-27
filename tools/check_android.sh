@@ -12,8 +12,12 @@ if [[ -c /dev/kvm && ! -w /dev/kvm ]]; then
   sudo chgrp "$(id -gn)" /dev/kvm
   sudo chmod g+rw /dev/kvm
 fi
+# Android's legacy SwiftShader translator rejects Godot GLES3 uniform blocks.
+# Use the host Mesa software rasterizer in a private virtual X display.
+export LIBGL_ALWAYS_SOFTWARE=1
+export GALLIUM_DRIVER=llvmpipe
 adb start-server
-emulator -avd AdAstra -no-audio -no-window -no-snapshot -no-boot-anim -memory 3072 -cores 2 -gpu swiftshader_indirect -feature -Vulkan -port 5554 > "$RUNNER_TEMP/avd.txt" 2>&1 &
+emulator -avd AdAstra -no-audio -no-window -no-snapshot -no-boot-anim -memory 3072 -cores 2 -gpu host -feature -Vulkan -port 5554 > "$RUNNER_TEMP/avd.txt" 2>&1 &
 emulator_pid=$!
 export ANDROID_SERIAL=emulator-5554
 cleanup() {
@@ -80,5 +84,5 @@ adb shell input tap 360 800
 sleep 1
 capture 13_Android_Flight
 adb logcat -d --pid="$pid" > "$RUNNER_TEMP/game-log.txt"
-if grep -E 'SCRIPT ERROR:|SHADER ERROR:|FATAL EXCEPTION|Failed to load (scene|script|resource)' "$RUNNER_TEMP/game-log.txt"; then exit 1; fi
+if grep -E 'SCRIPT ERROR:|SHADER ERROR:|Program linking failed|FATAL EXCEPTION|Failed to load (scene|script|resource)' "$RUNNER_TEMP/game-log.txt"; then exit 1; fi
 echo 'Android launch and flight screenshots recorded.'

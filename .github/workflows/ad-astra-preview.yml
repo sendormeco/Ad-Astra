@@ -64,7 +64,7 @@ jobs:
         run: python3 tools/check_web.py
       - name: Check release on Android 15 emulator
         timeout-minutes: 8
-        run: bash tools/check_android.sh
+        run: xvfb-run -a -s '-screen 0 1280x1800x24' bash tools/check_android.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
